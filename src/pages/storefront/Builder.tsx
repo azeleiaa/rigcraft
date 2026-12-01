@@ -56,7 +56,6 @@ export function cleanDisplayName(raw: string, category: string): string {
   let name = String(raw ?? '')
   // Buang semua blok dalam kurung (kode distributor/SKU)
   name = name.replace(/\s*\([^)]*\)\s*/g, ' ').trim()
-  const upper = name.toUpperCase()
   // Buang kata generik di depan sesuai kategori
   const generic: Record<string, string[]> = {
     processor: ['PROCESSOR', 'PROC', 'CPU'],
@@ -79,11 +78,19 @@ export function cleanDisplayName(raw: string, category: string): string {
     cooling: ['cooling', 'cooler'],
     case: ['casing', 'case'],
   }).find(([, keys]) => keys.some((k) => cat.includes(k)))?.[0]
+
+  // RAM: rumuskan ulang sebagai "Brand Seri DDR Kapasitas Speed"
+  // ("RAM ADATA DDR4 XPG GAMMIX D35 32GB (2x16GB) PC4-25600 speed 3200Mhz AX4U... BLACK"
+  //  -> "ADATA XPG GamMIX D35 DDR4 32GB 3200")
+  if (slot === 'ram') {
+    const short = shortenRamName(name)
+    if (short) return short
+  }
+
   for (const word of generic[slot ?? ''] ?? []) {
     const re = new RegExp(`^${word}\\s+`, 'i')
     name = name.replace(re, '')
   }
-  void upper
   // Buang catatan toko yang membingungkan awam
   name = name
     .replace(/\bHARUS\s+PASANG\s+VGA\b/gi, '')
@@ -91,16 +98,71 @@ export function cleanDisplayName(raw: string, category: string): string {
     .replace(/\bINCLUDE\s+FAN\b/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim()
-  // Title Case agar enak dibaca
-  name = name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
-  // Kembalikan caps resmi untuk istilah teknis & brand
-  const keep: Record<string, string> = {
-    Amd: 'AMD', Ryzen: 'Ryzen', Intel: 'Intel', Nvidia: 'NVIDIA', Rtx: 'RTX', Gt: 'GT', Gtx: 'GTX',
-    Ddr3: 'DDR3', Ddr4: 'DDR4', Ddr5: 'DDR5', Ssd: 'SSD', Nvme: 'NVMe', 'M.2': 'M.2',
-    Pcie: 'PCIe', Gen3: 'Gen3', Gen4: 'Gen4', Gen5: 'Gen5', Sata: 'SATA',
-    Rgb: 'RGB', Argb: 'ARGB', Aio: 'AIO', Eps: 'EPS', Atx: 'ATX', Matx: 'mATX', Eatx: 'E-ATX', Itx: 'ITX',
-    Usb: 'USB', Wifi: 'WiFi', Qr: 'QR',
+
+  return titleCase(name)
+}
+
+/** "RAM ADATA DDR4 XPG SPECTRIX D35G 32GB (2x8GB) RGB speed 3200MHz PC4-25600 BLACK" -> "ADATA XPG Spectrix D35G DDR4 32GB 3200" */
+function shortenRamName(raw: string): string | null {
+  const upper = raw.toUpperCase()
+  const ddr = upper.match(/DDR\s?([345])/)?.[1]
+  if (!ddr) return null
+  // Kapasitas: pola "32GB" yang BUKAN bagian kode SKU (SKU menempel huruf, mis. TPD48G3200)
+  const capMatch = raw.match(/(?:^|\s)(\d+)\s?GB\b/i)
+  const speedMatch = raw.match(/(\d{4})\s?(?:MHZ|MT\/S)/i)
+  // Ambil brand + seri. "Gaming" dipertahankan sbg bagian seri (T-Force Gaming);
+  // "PC" dibuang (redundan dgn speed). Token SKU menempel dibuang via pola huruf+angka.
+  const skip = new Set(['RAM', 'MEMORY', 'DDR3', 'DDR4', 'DDR5', 'RGB', 'BLACK', 'WHITE', 'GREY', 'GRAY', 'BLUE', 'RED', 'GREEN', 'HEATSINK', 'LOW', 'PROFILE', 'PENDINGIN', 'SPEED', 'CLASSIC', 'EXPERT', 'KIT', 'READY', 'INTEL', 'AMD'])
+  const tokens = raw
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+  const kept: string[] = []
+  for (const token of tokens) {
+    const t = token.toUpperCase().replace(/[^A-Z0-9/]/g, '')
+    if (/^\d+(GB|MHZ|MT)$/.test(t) || /^\d{4}(MHZ|MT)$/.test(t)) continue
+    if (/^PC\d+$/.test(t)) continue // PC3200 / PC6000 -> diwakili speed
+    if (/^MT\/S$/i.test(token)) continue
+    if (/^PC\d+MHZ$/i.test(t)) continue
+    if (skip.has(t)) continue
+    if (/^(CL\d+|PC\d+|XMP|EXPO)$/.test(t)) continue
+    if (/^\d+(X\d+GB|GB)$/.test(t)) continue
+    if (/^\d+$/.test(t) && token.length >= 4) continue // angka SKU
+    if (/^[A-Z0-9/]{12,}$/.test(t)) continue // SKU panjang menempel
+    if (/^(1\.\dV)$/.test(t)) continue
+    if (/^[A-Z]+\d+[A-Z0-9/.\-]+\d[A-Z0-9/.-]*$/.test(t) && t.length > 9) continue // SKU menempel
+    if (/^[A-Z]*\d+[A-Z]*\d+[A-Z0-9/.-]*$/.test(t) && /[A-Z]{4,}/.test(t) && t.length > 10) continue // SKU alfanumerik
+    kept.push(token)
+    if (kept.length >= 7) break
   }
+  // Brand = token pertama, seri = token berikut (buang warna & sisa teknis)
+  const brand = kept[0] ?? ''
+  const series: string[] = []
+  for (const token of kept.slice(1)) {
+    const t = token.toUpperCase()
+    if (/^(BLACK|WHITE|GREY|GRAY)$/.test(t)) continue
+    if (/^(PC|KIT)$/.test(t)) continue
+    if (/^(READY|XMP|EXPO|RGB)$/.test(t)) continue
+    if (/^\d/.test(t) && !/[A-Z]{2,}/.test(t)) continue
+    series.push(token)
+    if (series.length >= 3) break
+  }
+  const cap = capMatch ? `${capMatch[1]}GB` : ''
+  const speed = speedMatch ? speedMatch[1] : ''
+  const parts = [brand, ...series.slice(0, 2), `DDR${ddr}`, cap, speed].filter(Boolean)
+  if (parts.length < 3) return null
+  return titleCase(parts.join(' '))
+}
+
+/** Title Case + caps resmi istilah teknis & brand */
+function titleCase(raw: string): string {
+  let name = raw.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
+    const keep: Record<string, string> = {
+      Xpg: 'XPG', Gammix: 'GamMIX', Spectrix: 'Spectrix',
+      Vengeance: 'Vengeance', Lpx: 'LPX', Ripjaws: 'Ripjaws', Trident: 'Trident',
+      Tforce: 'T-Force', Delta: 'Delta', Vulcan: 'Vulcan', Elite: 'Elite',
+      Gb: 'GB', Mhz: 'MHz', Mt: 'MT', Cl: 'CL', Pc: 'PC', Sodimm: 'SODIMM',
+    }
   name = name.split(' ').map((w) => keep[w] ?? w).join(' ')
   return name
 }
