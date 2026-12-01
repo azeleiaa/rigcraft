@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { productsApi } from '../../lib/api'
+import { categoryLabel } from '../../lib/productMapper'
 import { ProductCard, StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
 
 // label = teks di filter, keys = kata kunci yang dicocokkan ke category dari backend
@@ -25,7 +26,9 @@ function buildDescription(p: any): string {
   return parts.slice(0, 4).join(' · ')
 }
 
-// Ubah bentuk data backend agar cocok dengan yang dibaca ProductCard
+// Ubah bentuk data backend agar cocok dengan yang dibaca ProductCard.
+// Kategori dinormalkan ke bahasa katalog (CPU->Processor, GPU->VGA, dst.)
+// agar cocok dengan filter + link ?kategori= dari Beranda.
 function mapProduct(p: any) {
   const id = String(p._id ?? p.id ?? '')
   const hasStock = p.stock === undefined || p.stock === null || Number(p.stock) > 0
@@ -36,7 +39,7 @@ function mapProduct(p: any) {
     slug: id,
     name: p.name ?? '',
     description: buildDescription(p),
-    category: p.category ?? '',
+    category: categoryLabel(String(p.category ?? '')),
     brand: p.brand ?? '',
     price: Number(p.price ?? 0),
     image: p.image ?? p.image_url ?? '',
@@ -96,7 +99,8 @@ export default function Catalog() {
         categories.some((c) => activeCategories.includes(c.label) && c.keys.some((k) => category.includes(k)))
       const wanted = selectedCategory?.toLowerCase().replace('vga', 'gpu')
       const matchesSelected = !wanted || category.includes(wanted) || categories.some((c) => c.keys.includes(wanted) && c.keys.some((k) => category.includes(k)))
-      const matchesBrand = activeBrands.length === 0 || activeBrands.includes(product.brand)
+      const brand = String(product.brand ?? '').toLowerCase()
+      const matchesBrand = activeBrands.length === 0 || activeBrands.some((b) => brand.includes(String(b).toLowerCase()) || String(b).toLowerCase().includes(brand))
       return matchesSearch && matchesPrice && matchesCategory && matchesSelected && matchesBrand
     })
     return [...filtered].sort((left, right) => sort === 'highest' ? right.price - left.price : left.price - right.price)
