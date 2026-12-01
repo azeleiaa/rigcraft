@@ -23,10 +23,21 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    throw new Error(data.message || `Request failed with status ${response.status}`)
+    throw new Error(errorMessage(data, response.status))
   }
 
   return data
+}
+
+function errorMessage(data: any, status: number): string {
+  if (typeof data?.message === 'string' && data.message) return data.message
+  // Laravel validation: { success: false, errors: { email: [...], password: [...] } }
+  const errs = data?.errors
+  if (errs && typeof errs === 'object') {
+    const msgs = Object.values(errs).flat().map(String).filter(Boolean)
+    if (msgs.length) return msgs.join(' ')
+  }
+  return `Request failed with status ${status}`
 }
 
 // -------------------------------------------------------------
