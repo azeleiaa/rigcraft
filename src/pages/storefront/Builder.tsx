@@ -80,7 +80,7 @@ export default function Builder() {
       setLoading(true)
       setLoadError('')
       try {
-        const res = await productsApi.getAll({ type: 'sparepart', per_page: 100 })
+        const res = await productsApi.getAllPages({ type: 'sparepart', per_page: 100 })
         if (cancelled) return
         setProducts((res.data ?? []).map(mapProduct).filter((item) => item.type !== 'prebuilt_pc'))
       } catch (err) {

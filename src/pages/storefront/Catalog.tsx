@@ -51,7 +51,7 @@ export default function Catalog() {
   const [params] = useSearchParams()
   const [activeCategories, setActiveCategories] = useState<string[]>([])
   const [activeBrands, setActiveBrands] = useState<string[]>([])
-  const [maximumPrice, setMaximumPrice] = useState('50000000')
+  const [maximumPrice, setMaximumPrice] = useState('') // kosong = tanpa batas
   const [sort, setSort] = useState('lowest')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -66,7 +66,7 @@ export default function Catalog() {
       setLoading(true)
       setError('')
       try {
-        const res = await productsApi.getAll({ type: 'sparepart', per_page: 100 })
+        const res = await productsApi.getAllPages({ type: 'sparepart', per_page: 100 })
         if (cancelled) return
         const list = (res.data ?? [])
           .filter((p: any) => p.type !== 'prebuilt_pc')
@@ -87,13 +87,18 @@ export default function Catalog() {
     () => Array.from(new Set(products.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
     [products],
   )
+  const maxPrice = useMemo(
+    () => Math.ceil(Math.max(50000000, ...products.map((p) => p.price)) / 1000000) * 1000000,
+    [products],
+  )
+  const effectiveMaxPrice = maximumPrice === '' ? maxPrice : Number(maximumPrice)
 
   const visibleProducts = useMemo(() => {
     const filtered = products.filter((product) => {
       const category = String(product.category).toLowerCase()
       const searchText = `${product.name} ${product.description} ${product.category} ${product.brand}`.toLowerCase()
       const matchesSearch = searchText.includes(query.trim().toLowerCase())
-      const matchesPrice = product.price <= Number(maximumPrice || 0)
+      const matchesPrice = product.price <= effectiveMaxPrice
       const matchesCategory =
         activeCategories.length === 0 ||
         categories.some((c) => activeCategories.includes(c.label) && c.keys.some((k) => category.includes(k)))
@@ -104,14 +109,14 @@ export default function Catalog() {
       return matchesSearch && matchesPrice && matchesCategory && matchesSelected && matchesBrand
     })
     return [...filtered].sort((left, right) => sort === 'highest' ? right.price - left.price : left.price - right.price)
-  }, [products, activeBrands, activeCategories, maximumPrice, query, selectedCategory, sort])
+  }, [products, activeBrands, activeCategories, effectiveMaxPrice, query, selectedCategory, sort])
 
   const totalPages = Math.max(1, Math.ceil(visibleProducts.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const pagedProducts = visibleProducts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   // Kembali ke halaman 1 setiap filter berubah
-  useEffect(() => { setPage(1) }, [activeBrands, activeCategories, maximumPrice, query, selectedCategory, sort])
+  useEffect(() => { setPage(1) }, [activeBrands, activeCategories, effectiveMaxPrice, query, selectedCategory, sort])
 
   function toggleFilter(value: string, current: string[], update: (next: string[]) => void) {
     update(current.includes(value) ? current.filter((item) => item !== value) : [...current, value])
@@ -147,7 +152,7 @@ export default function Catalog() {
         <aside className="sf-filter-panel">
           <div className="sf-filter-heading">
             <h2>Filter Part</h2>
-            <button type="button" onClick={() => { setActiveCategories([]); setActiveBrands([]); setMaximumPrice('50000000'); setQuery('') }}>Reset Semua</button>
+            <button type="button" onClick={() => { setActiveCategories([]); setActiveBrands([]); setMaximumPrice(''); setQuery('') }}>Reset Semua</button>
           </div>
           <fieldset>
             <legend>Kategori</legend>
@@ -169,11 +174,11 @@ export default function Catalog() {
           </fieldset>
           <fieldset>
             <legend>Kisaran Harga</legend>
-            <div className="sf-range-value"><span>Rp 0</span><span>{Number(maximumPrice).toLocaleString('id-ID')}</span></div>
-            <input className="sf-range" type="range" min="500000" max="50000000" step="500000" value={maximumPrice} onChange={(event) => setMaximumPrice(event.target.value)} aria-label="Harga maksimal" />
+            <div className="sf-range-value"><span>Rp 0</span><span>{effectiveMaxPrice.toLocaleString('id-ID')}</span></div>
+            <input className="sf-range" type="range" min="500000" max={maxPrice} step="500000" value={effectiveMaxPrice} onChange={(event) => setMaximumPrice(event.target.value)} aria-label="Harga maksimal" />
             <div className="sf-price-inputs">
               <label>Min<input type="number" value="0" readOnly /></label>
-              <label>Maks<input type="number" value={maximumPrice} onChange={(event) => setMaximumPrice(event.target.value)} /></label>
+              <label>Maks<input type="number" value={effectiveMaxPrice} onChange={(event) => setMaximumPrice(event.target.value)} /></label>
             </div>
           </fieldset>
           <div className="sf-filter-help"><StoreIcon name="support" /><span>Butuh rekomendasi part?<Link to="/rakit-pc">Tanya builder kami</Link></span></div>

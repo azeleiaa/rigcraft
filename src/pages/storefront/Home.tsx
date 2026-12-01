@@ -32,6 +32,31 @@ const gallery = [
   'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=700&q=85',
 ]
 
+function spreadByCategory(items: MappedProduct[]): MappedProduct[] {
+  const buckets = new Map<string, MappedProduct[]>()
+  for (const item of items) {
+    const key = item.category || 'Lainnya'
+    const list = buckets.get(key)
+    if (list) list.push(item)
+    else buckets.set(key, [item])
+  }
+  const queues = [...buckets.values()]
+  const result: MappedProduct[] = []
+  let round = 0
+  while (result.length < items.length) {
+    let added = false
+    for (const queue of queues) {
+      if (round < queue.length) {
+        result.push(queue[round])
+        added = true
+      }
+    }
+    if (!added) break
+    round += 1
+  }
+  return result
+}
+
 export default function Home() {
   const [featuredTab, setFeaturedTab] = useState('Best Seller')
   const [liveBest, setLiveBest] = useState<MappedProduct[]>([])
@@ -67,15 +92,21 @@ export default function Home() {
   useEffect(() => {
     let cancelled = false
     productsApi
-      .getAll({ per_page: 100 })
+      .getAllPages({ per_page: 100 })
       .then((res) => {
         if (cancelled) return
         const items = (res.data ?? []).map(mapProduct)
         const prebuilt = items.filter((item) => item.type === 'prebuilt_pc')
-        const spare = items.filter((item) => item.type !== 'prebuilt_pc')
+        const spare = spreadByCategory(items.filter((item) => item.type !== 'prebuilt_pc'))
         if (spare.length > 0) {
           setLiveBest(spare.slice(0, 4))
-          setLivePopular(spare.slice(2, 6).length > 0 ? spare.slice(2, 6) : spare.slice(0, 4))
+          setLivePopular(
+            spare.slice(4, 8).length >= 4
+              ? spare.slice(4, 8)
+              : spare.slice(2, 6).length > 0
+                ? spare.slice(2, 6)
+                : spare.slice(0, 4),
+          )
         }
         if (prebuilt.length > 0) setLivePrebuilt(prebuilt.slice(0, 4))
       })
