@@ -262,6 +262,12 @@ export const ordersApi = {
     })
   },
 
+  async snapToken(id: string) {
+    return request<{ success: boolean; message?: string; data: any }>(`/orders/${id}/snap-token`, {
+      method: 'POST',
+    })
+  },
+
   async getMyOrders() {
     return request<{ success: boolean; data: any[] }>('/orders')
   },
