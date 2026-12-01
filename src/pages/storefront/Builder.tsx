@@ -87,6 +87,13 @@ export function cleanDisplayName(raw: string, category: string): string {
     if (short) return short
   }
 
+  // SSD/HDD: rumuskan ulang sebagai "Brand Seri Kapasitas NVMe/SATA Gen"
+  // ("SSD VISIPRO VAULT 128GB SATA III 2.5 UP TO 560MB/S SDVPSA25T..." -> "Visipro Vault 128GB SATA")
+  if (slot === 'storage') {
+    const short = shortenStorageName(name)
+    if (short) return titleCase(short)
+  }
+
   for (const word of generic[slot ?? ''] ?? []) {
     const re = new RegExp(`^${word}\\s+`, 'i')
     name = name.replace(re, '')
@@ -152,6 +159,53 @@ function shortenRamName(raw: string): string | null {
   const parts = [brand, ...series.slice(0, 2), `DDR${ddr}`, cap, speed].filter(Boolean)
   if (parts.length < 3) return null
   return titleCase(parts.join(' '))
+}
+
+/** "SSD VISIPRO VAULT 128GB SATA M.2 SDVPM226..." -> "Visipro Vault 128GB SATA M.2"
+ *  "SSD LEXAR 1TB NM610 PRO M.2 2280 NVMe PCIe Gen3x4 3300MB/s LNM610..." -> "Lexar NM610 Pro 1TB NVMe Gen3" */
+function shortenStorageName(raw: string): string | null {
+  const upper = raw.toUpperCase()
+  // Kapasitas: "128GB"/"1TB" yang berdiri sendiri (BUKAN bagian SKU menempel)
+  const capMatch = raw.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s?(GB|TB)\b/i)
+  if (!capMatch) return null
+  const gen = upper.match(/GEN\s?([345])/)?.[1] ?? upper.match(/PCIE\s*([345])\.0/)?.[1] ?? ''
+  const iface = upper.includes('NVME') ? 'NVMe' : (upper.includes('SATA') ? 'SATA' : '')
+  const stopWords = new Set(['SSD', 'HDD', 'HARDDISK', 'HARDISK', 'M.2', '2280', '2230', '2242', '22110', '2.5', '3.5', 'SATA', 'NVME', 'PCIE', 'BLACK', 'WHITE', 'GREY', 'GRAY', 'BLUE', 'RED', 'WITH', 'HEATSINK', 'READ', 'WRITE', 'UP', 'TO', 'VALUE', 'III', 'X4', 'X2', 'LOW', 'PROFILE', 'PENDINGIN', '3D', 'NAND', 'GRAPHENE', 'SATA6GB/S', '6GB/S'])
+  const tokens = raw
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+  const kept: string[] = []
+  for (const token of tokens) {
+    const t = token.toUpperCase().replace(/[^A-Z0-9/.]/g, '')
+    if (/^\d+(\.\d+)?(GB|TB)$/.test(t)) continue
+    if (/^\d{3,5}MB\/S$/.test(t)) continue       // 3300MB/s, 560MB/S
+    if (/^\d+(,\d+)?\/\d+(,\d+)?$/.test(t)) continue // 7,250/6,900
+    if (/^GEN\d/.test(t)) continue
+    if (/^PCIE/i.test(t)) continue
+    if (stopWords.has(t)) continue
+    if (/^[\dX/.,"]+$/.test(t)) continue           // angka/dimensi murni
+    if (/^[A-Z]+\d+[A-Z0-9/.-]+\d[A-Z0-9/.-]*$/.test(t) && t.length > 8) continue // SKU menempel
+    if (/^[A-Z0-9/.-]{12,}$/.test(t)) continue    // SKU panjang
+    kept.push(token)
+    if (kept.length >= 6) break
+  }
+  // Brand = token pertama, seri = token bermakna berikut (buang kata pengisi)
+  const filler = new Set(['NAN', 'NAND', 'WITH', 'AND', 'THE', 'FOR', 'UP', 'TO'])
+  const brand = kept[0] ?? ''
+  const series: string[] = []
+  for (const token of kept.slice(1)) {
+    const t = token.toUpperCase()
+    if (filler.has(t)) continue
+    if (/^\d/.test(t) && !/[A-Z]{2,}/.test(t)) continue
+    series.push(token)
+    if (series.length >= 3) break
+  }
+  const cap = capMatch ? `${capMatch[1].replace(',', '.')} ${capMatch[2].toUpperCase()}` : ''
+  const tail = [iface, gen ? `Gen${gen}` : ''].filter(Boolean).join(' ')
+  const parts = [brand, ...series.slice(0, 2), cap, tail].filter(Boolean)
+  if (parts.length < 3) return null
+  return parts.join(' ')
 }
 
 /** Title Case + caps resmi istilah teknis & brand */
