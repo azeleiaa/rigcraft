@@ -6,6 +6,9 @@ import Products from './pages/Products'
 import Customers from './pages/Customers'
 import Reports from './pages/Reports'
 import Settings from './pages/Settings'
+import Vouchers from './pages/Vouchers'
+import Reviews from './pages/Reviews'
+import MyOrders from './pages/storefront/MyOrders'
 import StorefrontLayout from './storefront/StorefrontLayout'
 import Home from './pages/storefront/Home'
 import Catalog from './pages/storefront/Catalog'
@@ -42,6 +45,7 @@ function App() {
           <Route path="/produk/:slug" element={<ProductDetail />} />
           <Route path="/keranjang" element={<Cart />} />
           <Route path="/checkout" element={<Checkout />} />
+          <Route path="/pesanan-saya" element={<MyOrders />} />
           <Route path="/masuk" element={<Auth />} />
           <Route path="/daftar" element={<Auth />} />
           <Route path="/tentang" element={<About />} />
@@ -54,6 +58,8 @@ function App() {
             <Route path="/produk" element={<Products />} />
             <Route path="/pelanggan" element={<Customers />} />
             <Route path="/laporan" element={<Reports />} />
+            <Route path="/voucher" element={<Vouchers />} />
+            <Route path="/ulasan" element={<Reviews />} />
             <Route path="/pengaturan" element={<Settings />} />
           </Route>
         </Route>

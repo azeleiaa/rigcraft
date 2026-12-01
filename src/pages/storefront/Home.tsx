@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { componentProducts, categoryLinks, prebuiltProducts } from '../../storefront/data'
+import { productsApi, reviewsApi } from '../../lib/api'
+import { mapProduct, type MappedProduct } from '../../lib/productMapper'
+import { categoryLinks, componentProducts, prebuiltProducts } from '../../storefront/data'
 import { ProductCard, SectionHeading, StoreIcon } from '../../storefront/StorefrontUI'
 
 const promises = [
@@ -10,7 +12,14 @@ const promises = [
   { icon: 'card', title: 'Bisa Cicilan', description: '0% Bunga Berbagai Mitra' },
 ]
 
-const reviews = [
+export interface HomeReview {
+  name: string
+  role: string
+  quote: string
+  rating: number
+}
+
+const fallbackReviews: HomeReview[] = [
   { name: 'Rian Hidayat', role: 'Hardcore Gamer', quote: 'Rakit PC di RigCraft rapi banget! Cable management super bersih dan dapat stress test 24 jam sebelum dikirim. Sangat puas.', rating: 5 },
   { name: 'Jessica Clara', role: '3D Rendering Artist', quote: 'Konsultasi spek buat rendering dibantu banget sama tim RigCraft. Dapat komponen garansi resmi dengan harga jujur.', rating: 5 },
   { name: 'Dwi Nugroho', role: 'Content Creator', quote: 'Packing kayunya tebal dan aman dikirim sampai Surabaya. PC datang langsung plug and play siap kerja.', rating: 5 },
@@ -25,11 +34,64 @@ const gallery = [
 
 export default function Home() {
   const [featuredTab, setFeaturedTab] = useState('Best Seller')
+  const [liveBest, setLiveBest] = useState<MappedProduct[]>([])
+  const [livePopular, setLivePopular] = useState<MappedProduct[]>([])
+  const [livePrebuilt, setLivePrebuilt] = useState<MappedProduct[]>([])
+  const [liveReviews, setLiveReviews] = useState<HomeReview[] | null>(null)
+
+  // Testimoni diambil live dari backend; gagal -> pakai testimoni contoh
+  useEffect(() => {
+    let cancelled = false
+    reviewsApi
+      .list()
+      .then((res) => {
+        if (cancelled) return
+        const items = (res.data ?? [])
+          .filter((r: any) => r.comment || r.quote)
+          .slice(0, 3)
+          .map((r: any) => ({
+            name: String(r.userName ?? r.name ?? 'Pelanggan RigCraft'),
+            role: 'Pelanggan terverifikasi',
+            quote: String(r.comment ?? r.quote ?? ''),
+            rating: Number(r.rating ?? 5),
+          }))
+        if (items.length > 0) setLiveReviews(items)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
+  const reviews = liveReviews ?? fallbackReviews
+
+  // Produk unggulan diambil live dari backend; gagal -> pakai dummy lokal
+  useEffect(() => {
+    let cancelled = false
+    productsApi
+      .getAll({ per_page: 100 })
+      .then((res) => {
+        if (cancelled) return
+        const items = (res.data ?? []).map(mapProduct)
+        const prebuilt = items.filter((item) => item.type === 'prebuilt_pc')
+        const spare = items.filter((item) => item.type !== 'prebuilt_pc')
+        if (spare.length > 0) {
+          setLiveBest(spare.slice(0, 4))
+          setLivePopular(spare.slice(2, 6).length > 0 ? spare.slice(2, 6) : spare.slice(0, 4))
+        }
+        if (prebuilt.length > 0) setLivePrebuilt(prebuilt.slice(0, 4))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
+  const fallbackBest = componentProducts.slice(0, 4)
+  const fallbackPopular = componentProducts.slice(2, 6)
+  const fallbackPrebuilt = prebuiltProducts.slice(0, 4)
+
   const shownProducts = featuredTab === 'Prebuilt Terlaris'
-    ? prebuiltProducts.slice(0, 4)
+    ? (livePrebuilt.length > 0 ? livePrebuilt : fallbackPrebuilt)
     : featuredTab === 'Komponen Populer'
-      ? componentProducts.slice(2, 6)
-      : componentProducts.slice(0, 4)
+      ? (livePopular.length > 0 ? livePopular : fallbackPopular)
+      : (liveBest.length > 0 ? liveBest : fallbackBest)
 
   return (
     <>

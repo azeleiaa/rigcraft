@@ -7,13 +7,22 @@ import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
 
 const icons = ['wallet', 'cart', 'package', 'users'] as const
 
+function moneyToNumber(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw
+  // Backend mengirim string terformat "Rp 1.234.567" — kembalikan ke angka
+  const digits = String(raw ?? '').replace(/[^0-9]/g, '')
+  return digits ? Number(digits) : 0
+}
 function statValue(stat: any) {
-  const value = stat?.value
-  if (typeof value === 'number') {
-    const label = String(stat.label ?? stat.title ?? stat.name ?? '').toLowerCase()
-    return /pendapatan|revenue|penjualan|omzet/.test(label) ? formatRupiah(value) : value.toLocaleString('id-ID')
+  // Prioritaskan angka mentah dari backend; fallback ke string terformat
+  const raw = stat?.raw ?? stat?.value
+  const num = moneyToNumber(raw)
+  const label = String(stat.label ?? stat.title ?? stat.name ?? '').toLowerCase()
+  const isMoney = /pendapatan|revenue|penjualan|omzet/.test(label)
+  if (num > 0 || typeof stat?.raw === 'number') {
+    return isMoney ? formatRupiah(num) : num.toLocaleString('id-ID')
   }
-  return String(value ?? '-')
+  return String(raw ?? '-')
 }
 
 function shortDay(raw: unknown) {
@@ -33,7 +42,7 @@ function shortMoney(value: number) {
 export default function Dashboard() {
   const [stats, setStats] = useState<any[]>([])
   const [chart, setChart] = useState<{ label: string; value: number }[]>([])
-  const [distribution, setDistribution] = useState<{ label: string; value: number }[]>([])
+  const [distribution, setDistribution] = useState<{ label: string; value: number; share?: number }[]>([])
   const [recent, setRecent] = useState<OrderView[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -52,20 +61,23 @@ export default function Dashboard() {
       setChart(
         sales.map((item: any) => ({
           label: shortDay(item.label ?? item.day ?? item.date ?? item.name),
-          value: Number(item.value ?? item.total ?? item.revenue ?? item.sales ?? item.amount ?? 0),
+          value: moneyToNumber(item.revenue ?? item.value ?? item.total ?? item.sales ?? item.amount ?? 0),
         })),
       )
 
       const dist = d?.categoryDistribution
       const distEntries: any[] = Array.isArray(dist)
-        ? dist
+        ? dist.map((item: any) => item.percentage !== undefined && item.value === undefined
+          ? { ...item, value: item.percentage }
+          : item)
         : dist && typeof dist === 'object'
-          ? Object.entries(dist).map(([label, value]) => ({ label, value }))
+          ? Object.entries(dist).map(([label, value]) => ({ label, value: moneyToNumber(value) }))
           : []
       setDistribution(
         distEntries.map((item: any) => ({
           label: String(item.category ?? item.name ?? item.label ?? '-'),
-          value: Number(item.count ?? item.value ?? item.total ?? 0),
+          value: moneyToNumber(item.count ?? item.value ?? item.total ?? 0),
+          share: item.percentage !== undefined ? Number(item.percentage) : undefined,
         })),
       )
 
@@ -78,10 +90,10 @@ export default function Dashboard() {
   }
 
   useEffect(() => { load() }, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
 
   const highest = Math.max(1, ...chart.map((row) => row.value))
   const chartTotal = chart.reduce((sum, row) => sum + row.value, 0)
-  const highestDist = Math.max(1, ...distribution.map((row) => row.value))
   const monthLabel = new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }).toUpperCase()
 
   if (loading) return <div className="page-stack"><section className="card"><p className="intro-copy">Memuat data dashboard...</p></section></div>
@@ -147,12 +159,16 @@ export default function Dashboard() {
             <p className="intro-copy">Belum ada data kategori.</p>
           ) : (
             <div className="progress-list">
-              {distribution.map((row, index) => (
-                <div className="progress-item" key={row.label}>
-                  <div className="progress-item-header"><span className="progress-item-rank">{String(index + 1).padStart(2, '0')}</span><span className="progress-item-label">{row.label}</span><span className="progress-item-value">{row.value}</span></div>
-                  <div className="progress-bar"><div className="progress-bar-fill" style={{ width: `${(row.value / highestDist) * 100}%` }} /></div>
-                </div>
-              ))}
+              {distribution.map((row, index) => {
+                const maxShare = Math.max(1, ...distribution.map((d) => d.share ?? d.value))
+                const share = row.share ?? (row.value / maxShare) * 100
+                return (
+                  <div className="progress-item" key={row.label}>
+                    <div className="progress-item-header"><span className="progress-item-rank">{String(index + 1).padStart(2, '0')}</span><span className="progress-item-label">{row.label}</span><span className="progress-item-value">{share.toFixed(0)}%</span></div>
+                    <div className="progress-bar"><div className="progress-bar-fill" style={{ width: `${share}%` }} /></div>
+                  </div>
+                )
+              })}
             </div>
           )}
         </section>

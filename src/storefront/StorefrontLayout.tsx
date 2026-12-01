@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { authApi, voucherApi } from '../lib/api'
+import { authApi, cartApi, voucherApi } from '../lib/api'
 import type { StoreProduct } from './data'
 import './storefront.css'
 
@@ -106,6 +106,7 @@ function StoreHeader() {
     { to: '/katalog', label: 'Katalog' },
     { to: '/rakit-pc', label: 'Rakit PC' },
     { to: '/prebuilt-pc', label: 'Prebuilt PC' },
+    { to: '/pesanan-saya', label: 'Pesanan Saya' },
     { to: '/tentang', label: 'Tentang Kami' },
   ]
 
@@ -185,15 +186,22 @@ export default function StorefrontLayout() {
       if (existing) return current.map((item) => item.product.slug === product.slug ? { ...item, quantity: item.quantity + quantity } : item)
       return [...current, { product: toCartProduct(product), quantity }]
     })
+    // Sync ke backend kalau produk asli dari database (butuh login)
+    if (isOrderable(product) && authApi.getToken()) {
+      void cartApi.add(product.slug, quantity).catch(() => {})
+    }
   }
 
   function setQuantity(slug: string, quantity: number) {
     if (quantity < 1) return
     setItems((current) => current.map((item) => item.product.slug === slug ? { ...item, quantity } : item))
+    // Sync ke backend (fire-and-forget agar UI tetap responsif)
+    void cartApi.update(slug, quantity).catch(() => {})
   }
 
   function removeFromCart(slug: string) {
     setItems((current) => current.filter((item) => item.product.slug !== slug))
+    void cartApi.remove(slug).catch(() => {})
   }
 
   async function applyVoucher(code: string) {
@@ -219,6 +227,7 @@ export default function StorefrontLayout() {
     clearCart: () => {
       setItems([])
       setVoucher(null)
+      if (authApi.getToken()) void cartApi.clear().catch(() => {})
     },
     applyVoucher,
     removeVoucher: () => setVoucher(null),
