@@ -293,6 +293,14 @@ export const adminApi = {
     return request<{ success: boolean; count?: number; data: any[] }>(`/admin/orders${qs}`)
   },
 
+  async getUsers(params: { q?: string; role?: string } = {}) {
+    const query = new URLSearchParams()
+    if (params.q) query.append('q', params.q)
+    if (params.role) query.append('role', params.role)
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return request<{ success: boolean; count?: number; data: any[] }>(`/admin/users${qs}`)
+  },
+
   async updateOrderStatus(id: string, status: string) {
     return request<{ success: boolean; message: string; data: any }>(`/admin/orders/${id}`, {
       method: 'PUT',
