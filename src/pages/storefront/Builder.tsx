@@ -44,6 +44,87 @@ function specLine(product: MappedProduct) {
   return parts.length ? parts.join(' · ') : product.brand
 }
 
+/**
+ * Nama bersih untuk orang awam: buang kode distributor dalam kurung,
+ * kata generik depan (PROCESSOR/MOTHERBOARD/RAM/VGA/...), catatan
+ * "HARUS PASANG VGA", dan rapikan spasi. Contoh:
+ * "PROCESSOR AMD RYZEN 5 5500GT BOX INCLUDE FAN" -> "AMD Ryzen 5 5500GT"
+ * "RAM TEAM GAMING T-FORCE DDR5 XTREEM 32GB (2x16GB) 7600 CL36 Black (FFXD...)"
+ *   -> "Team Gaming T-Force DDR5 32GB 7600"
+ */
+export function cleanDisplayName(raw: string, category: string): string {
+  let name = String(raw ?? '')
+  // Buang semua blok dalam kurung (kode distributor/SKU)
+  name = name.replace(/\s*\([^)]*\)\s*/g, ' ').trim()
+  const upper = name.toUpperCase()
+  // Buang kata generik di depan sesuai kategori
+  const generic: Record<string, string[]> = {
+    processor: ['PROCESSOR', 'PROC', 'CPU'],
+    motherboard: ['MOTHERBOARD', 'MOBO', 'MAINBOARD'],
+    ram: ['RAM', 'MEMORY'],
+    gpu: ['VGA', 'GPU', 'GRAPHIC CARD'],
+    storage: ['SSD', 'HDD', 'HARDDISK', 'HARDISK'],
+    psu: ['POWER SUPPLY', 'POWER SUPLY', 'PSU'],
+    cooling: ['CPU COOLER', 'COOLER', 'FAN'],
+    casing: ['CASING', 'CASE', 'CABINET'],
+  }
+  const cat = category.toLowerCase()
+  const slot = Object.entries({
+    processor: ['cpu', 'processor'],
+    motherboard: ['motherboard', 'mobo'],
+    ram: ['ram', 'memory'],
+    gpu: ['gpu', 'vga'],
+    storage: ['ssd', 'hdd', 'storage'],
+    psu: ['psu', 'power'],
+    cooling: ['cooling', 'cooler'],
+    case: ['casing', 'case'],
+  }).find(([, keys]) => keys.some((k) => cat.includes(k)))?.[0]
+  for (const word of generic[slot ?? ''] ?? []) {
+    const re = new RegExp(`^${word}\\s+`, 'i')
+    name = name.replace(re, '')
+  }
+  void upper
+  // Buang catatan toko yang membingungkan awam
+  name = name
+    .replace(/\bHARUS\s+PASANG\s+VGA\b/gi, '')
+    .replace(/\bTANPA\s+FAN\b/gi, '')
+    .replace(/\bINCLUDE\s+FAN\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  // Title Case agar enak dibaca
+  name = name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
+  // Kembalikan caps resmi untuk istilah teknis & brand
+  const keep: Record<string, string> = {
+    Amd: 'AMD', Ryzen: 'Ryzen', Intel: 'Intel', Nvidia: 'NVIDIA', Rtx: 'RTX', Gt: 'GT', Gtx: 'GTX',
+    Ddr3: 'DDR3', Ddr4: 'DDR4', Ddr5: 'DDR5', Ssd: 'SSD', Nvme: 'NVMe', 'M.2': 'M.2',
+    Pcie: 'PCIe', Gen3: 'Gen3', Gen4: 'Gen4', Gen5: 'Gen5', Sata: 'SATA',
+    Rgb: 'RGB', Argb: 'ARGB', Aio: 'AIO', Eps: 'EPS', Atx: 'ATX', Matx: 'mATX', Eatx: 'E-ATX', Itx: 'ITX',
+    Usb: 'USB', Wifi: 'WiFi', Qr: 'QR',
+  }
+  name = name.split(' ').map((w) => keep[w] ?? w).join(' ')
+  return name
+}
+
+/** Ringkasan ramah-awam untuk kartu Builder: kapasitas + kecepatan + tipe. */
+function friendlySpec(product: MappedProduct): string {
+  const specs = specOf(product)
+  const name = String(product.name ?? '')
+  const cat = String(product.category ?? '').toLowerCase()
+  const pick = (re: RegExp) => (name.match(re)?.[0] ?? '').toUpperCase()
+  if (cat.includes('ram') || cat.includes('memory')) {
+    const cap = pick(/\d+\s?GB/i)
+    const speed = pick(/\d{4}\s?MT\/S/i) || pick(/\d{4}\s?MHZ/i)
+    const type = String(specs.ramType ?? pick(/DDR\d/i) ?? '')
+    return [cap, type, speed].filter(Boolean).join(' · ') || specLine(product)
+  }
+  if (cat.includes('cpu') || cat.includes('processor')) {
+    const model = name.match(/(Ryzen\s+\d+\s+\S+|Core\s+(?:Ultra\s+)?[a-z]?\d+\S*)/i)?.[0]
+    const tail = [specs.socket ? String(specs.socket) : ''].filter(Boolean).join(' · ')
+    return [model, tail].filter(Boolean).join(' · ') || specLine(product)
+  }
+  return specLine(product)
+}
+
 function mismatch(a?: unknown, b?: unknown) {
   if (!a || !b) return false
   return String(a).trim().toLowerCase() !== String(b).trim().toLowerCase()
@@ -111,7 +192,7 @@ export default function Builder() {
     return () => observer.disconnect()
   }, [])
 
-  // Kelompokkan produk ke slot, urut dari termurah
+  // Kelompokkan produk ke slot berdasar kategori
   const optionsBySlot = useMemo(() => {
     const map: Record<string, MappedProduct[]> = {}
     for (const slot of slots) map[slot.id] = []
@@ -120,7 +201,6 @@ export default function Builder() {
       const slot = slots.find((s) => s.keys.some((key) => category.includes(key)))
       if (slot) map[slot.id].push(product)
     }
-    for (const slot of slots) map[slot.id].sort((a, b) => a.price - b.price)
     return map
   }, [products])
 
@@ -128,6 +208,28 @@ export default function Builder() {
   for (const slot of slots) {
     picked[slot.id] = (optionsBySlot[slot.id] ?? []).find((item) => item.id === selected[slot.id])
   }
+
+  // Kelompokkan produk ke slot: yang cocok pilihan user di atas, sisanya di bawah.
+  // useMemo didefinisikan setelah `picked` agar sorting mengikuti pilihan terkini.
+  const sortedBySlot = useMemo(() => {
+    const map: Record<string, MappedProduct[]> = {}
+    for (const slot of slots) {
+      const items = optionsBySlot[slot.id] ?? []
+      const compatible: MappedProduct[] = []
+      const rest: MappedProduct[] = []
+      for (const item of items) {
+        const soldOut = item.status === 'Habis'
+        const bad = !soldOut && hintIncompatible(slot.id, item, picked)
+        if (bad) rest.push(item)
+        else compatible.push(item)
+      }
+      compatible.sort((a, b) => a.price - b.price)
+      rest.sort((a, b) => a.price - b.price)
+      map[slot.id] = [...compatible, ...rest]
+    }
+    return map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsBySlot, JSON.stringify(selected)])
 
   const availableSlots = slots.filter((slot) => (optionsBySlot[slot.id] ?? []).length > 0)
   const unavailableSlots = slots.filter((slot) => (optionsBySlot[slot.id] ?? []).length === 0)
@@ -256,7 +358,8 @@ export default function Builder() {
           {!loading && loadError && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Gagal memuat komponen</h2><p>{loadError}</p></div>}
 
           {!loading && !loadError && slots.map((slot, index) => {
-            const options = optionsBySlot[slot.id] ?? []
+            const options = sortedBySlot[slot.id] ?? []
+            const compatibleCount = options.filter((item) => item.status !== 'Habis' && !hintIncompatible(slot.id, item, picked)).length
             const option = picked[slot.id]
             const isOpen = openId === slot.id
             const unavailable = options.length === 0
@@ -270,8 +373,8 @@ export default function Builder() {
                   </span>
                   <div className="sf-builder-part-info">
                     <small>{slot.label.toUpperCase()}</small>
-                    <strong>{option?.name ?? (unavailable ? 'Belum tersedia di katalog' : 'Belum dipilih')}</strong>
-                    <span>{option ? specLine(option) : unavailable ? 'Produk belum ditambahkan di backend' : 'Pilih komponen yang kompatibel'}</span>
+                    <strong>{option ? cleanDisplayName(option.name, option.category) : (unavailable ? 'Belum tersedia di katalog' : 'Belum dipilih')}</strong>
+                    <span>{option ? friendlySpec(option) : unavailable ? 'Produk belum ditambahkan di backend' : 'Pilih komponen yang kompatibel'}</span>
                   </div>
                   <div className="sf-builder-part-price">
                     {option ? <><small>Harga</small><strong>{formatRupiah(option.price)}</strong></> : null}
@@ -291,7 +394,7 @@ export default function Builder() {
                 {isOpen && (
                   <div className="sf-pick-panel">
                     <div className="sf-pick-panel-head">
-                      <span>Menampilkan <strong>{options.length}</strong> {slot.label}</span>
+                      <span>Menampilkan <strong>{options.length}</strong> {slot.label}{compatibleCount > 0 && compatibleCount < options.length ? <> · <strong>{compatibleCount} cocok</strong> dengan pilihanmu</> : null}</span>
                       {option && <button type="button" onClick={() => choose(slot.id, null)}>Hapus pilihan</button>}
                     </div>
                     <div className="sf-pick-grid">
@@ -315,8 +418,8 @@ export default function Builder() {
                               {!isSelected && !soldOut && incompatible && <span className="sf-pick-badge is-warning">TIDAK COCOK</span>}
                             </span>
                             <span className="sf-pick-tag">{slot.label.toUpperCase()}</span>
-                            <strong className="sf-pick-name">{item.name}</strong>
-                            <span className="sf-pick-spec">{specLine(item)}</span>
+                            <strong className="sf-pick-name">{cleanDisplayName(item.name, item.category)}</strong>
+                            <span className="sf-pick-spec">{friendlySpec(item)}</span>
                             <span className="sf-pick-foot">
                               <span><small>Harga</small><b>{formatRupiah(item.price)}</b></span>
                               <span className="sf-pick-add">{isSelected ? '✓' : '+'}</span>
