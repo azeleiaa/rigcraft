@@ -316,7 +316,8 @@ export default function Builder() {
     return () => observer.disconnect()
   }, [])
 
-  // Kelompokkan produk ke slot berdasar kategori
+  // Kelompokkan produk ke slot berdasar kunci kategori terpusat
+  // (resolveCategoryKey menangani label mentah backend maupun label tampil)
   const optionsBySlot = useMemo(() => {
     const map: Record<string, MappedProduct[]> = {}
     for (const slot of slots) map[slot.id] = []

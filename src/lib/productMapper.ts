@@ -14,6 +14,8 @@ export interface MappedProduct extends StoreProduct {
   type: string
   upgrades: StoreUpgrade[]
   raw: any
+  /** Kategori mentah dari backend (CPU/GPU/RAM/SSD/PSU/...) untuk pencocokan slot. */
+  rawCategory: string
 }
 
 const SPEC_LABELS: Record<string, string> = {
@@ -76,6 +78,11 @@ const CATEGORY_LABELS: Record<string, string> = {
   PSU: 'Power Supply',
 }
 
+/**
+ * Label ramah-tampil untuk kartu/katalog. JANGAN dipakai untuk logika
+ * pencocokan slot Builder — pakai rawCategory() untuk itu.
+ */
+
 export function categoryLabel(raw: string): string {
   return CATEGORY_LABELS[raw] ?? raw
 }
@@ -95,6 +102,7 @@ export function mapProduct(p: any): MappedProduct {
     id,
     name: String(p.name ?? ''),
     category,
+    rawCategory: String(p.category ?? ''),
     brand: String(p.brand ?? ''),
     type: String(p.type ?? ''),
     price: Number(p.price ?? 0),
