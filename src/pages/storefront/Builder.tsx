@@ -46,6 +46,203 @@ function specLine(product: MappedProduct) {
   return parts.length ? parts.join(' · ') : product.brand
 }
 
+/**
+ * Nama bersih untuk orang awam: buang kode distributor dalam kurung,
+ * kata generik depan (PROCESSOR/MOTHERBOARD/RAM/VGA/...), catatan
+ * "HARUS PASANG VGA", dan rapikan spasi. Contoh:
+ * "PROCESSOR AMD RYZEN 5 5500GT BOX INCLUDE FAN" -> "AMD Ryzen 5 5500GT"
+ * "RAM TEAM GAMING T-FORCE DDR5 XTREEM 32GB (2x16GB) 7600 CL36 Black (FFXD...)"
+ *   -> "Team Gaming T-Force DDR5 32GB 7600"
+ */
+export function cleanDisplayName(raw: string, category: string): string {
+  let name = String(raw ?? '')
+  // Buang semua blok dalam kurung (kode distributor/SKU)
+  name = name.replace(/\s*\([^)]*\)\s*/g, ' ').trim()
+  // Buang kata generik di depan sesuai kategori
+  const generic: Record<string, string[]> = {
+    processor: ['PROCESSOR', 'PROC', 'CPU'],
+    motherboard: ['MOTHERBOARD', 'MOBO', 'MAINBOARD'],
+    ram: ['RAM', 'MEMORY'],
+    gpu: ['VGA', 'GPU', 'GRAPHIC CARD'],
+    storage: ['SSD', 'HDD', 'HARDDISK', 'HARDISK'],
+    psu: ['POWER SUPPLY', 'POWER SUPLY', 'PSU'],
+    cooling: ['CPU COOLER', 'COOLER', 'FAN'],
+    casing: ['CASING', 'CASE', 'CABINET'],
+  }
+  const cat = category.toLowerCase()
+  const slot = Object.entries({
+    processor: ['cpu', 'processor'],
+    motherboard: ['motherboard', 'mobo'],
+    ram: ['ram', 'memory'],
+    gpu: ['gpu', 'vga'],
+    storage: ['ssd', 'hdd', 'storage'],
+    psu: ['psu', 'power'],
+    cooling: ['cooling', 'cooler'],
+    case: ['casing', 'case'],
+  }).find(([, keys]) => keys.some((k) => cat.includes(k)))?.[0]
+
+  // RAM: rumuskan ulang sebagai "Brand Seri DDR Kapasitas Speed"
+  // ("RAM ADATA DDR4 XPG GAMMIX D35 32GB (2x16GB) PC4-25600 speed 3200Mhz AX4U... BLACK"
+  //  -> "ADATA XPG GamMIX D35 DDR4 32GB 3200")
+  if (slot === 'ram') {
+    const short = shortenRamName(name)
+    if (short) return short
+  }
+
+  // SSD/HDD: rumuskan ulang sebagai "Brand Seri Kapasitas NVMe/SATA Gen"
+  // ("SSD VISIPRO VAULT 128GB SATA III 2.5 UP TO 560MB/S SDVPSA25T..." -> "Visipro Vault 128GB SATA")
+  if (slot === 'storage') {
+    const short = shortenStorageName(name)
+    if (short) return titleCase(short)
+  }
+
+  for (const word of generic[slot ?? ''] ?? []) {
+    const re = new RegExp(`^${word}\\s+`, 'i')
+    name = name.replace(re, '')
+  }
+  // Buang catatan toko yang membingungkan awam
+  name = name
+    .replace(/\bHARUS\s+PASANG\s+VGA\b/gi, '')
+    .replace(/\bTANPA\s+FAN\b/gi, '')
+    .replace(/\bINCLUDE\s+FAN\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+
+  return titleCase(name)
+}
+
+/** "RAM ADATA DDR4 XPG SPECTRIX D35G 32GB (2x8GB) RGB speed 3200MHz PC4-25600 BLACK" -> "ADATA XPG Spectrix D35G DDR4 32GB 3200" */
+function shortenRamName(raw: string): string | null {
+  const upper = raw.toUpperCase()
+  const ddr = upper.match(/DDR\s?([345])/)?.[1]
+  if (!ddr) return null
+  // Kapasitas: pola "32GB" yang BUKAN bagian kode SKU (SKU menempel huruf, mis. TPD48G3200)
+  const capMatch = raw.match(/(?:^|\s)(\d+)\s?GB\b/i)
+  const speedMatch = raw.match(/(\d{4})\s?(?:MHZ|MT\/S)/i)
+  // Ambil brand + seri. "Gaming" dipertahankan sbg bagian seri (T-Force Gaming);
+  // "PC" dibuang (redundan dgn speed). Token SKU menempel dibuang via pola huruf+angka.
+  const skip = new Set(['RAM', 'MEMORY', 'DDR3', 'DDR4', 'DDR5', 'RGB', 'BLACK', 'WHITE', 'GREY', 'GRAY', 'BLUE', 'RED', 'GREEN', 'HEATSINK', 'LOW', 'PROFILE', 'PENDINGIN', 'SPEED', 'CLASSIC', 'EXPERT', 'KIT', 'READY', 'INTEL', 'AMD'])
+  const tokens = raw
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+  const kept: string[] = []
+  for (const token of tokens) {
+    const t = token.toUpperCase().replace(/[^A-Z0-9/]/g, '')
+    if (/^\d+(GB|MHZ|MT)$/.test(t) || /^\d{4}(MHZ|MT)$/.test(t)) continue
+    if (/^PC\d+$/.test(t)) continue // PC3200 / PC6000 -> diwakili speed
+    if (/^MT\/S$/i.test(token)) continue
+    if (/^PC\d+MHZ$/i.test(t)) continue
+    if (skip.has(t)) continue
+    if (/^(CL\d+|PC\d+|XMP|EXPO)$/.test(t)) continue
+    if (/^\d+(X\d+GB|GB)$/.test(t)) continue
+    if (/^\d+$/.test(t) && token.length >= 4) continue // angka SKU
+    if (/^[A-Z0-9/]{12,}$/.test(t)) continue // SKU panjang menempel
+    if (/^(1\.\dV)$/.test(t)) continue
+    if (/^[A-Z]+\d+[A-Z0-9/.\-]+\d[A-Z0-9/.-]*$/.test(t) && t.length > 9) continue // SKU menempel
+    if (/^[A-Z]*\d+[A-Z]*\d+[A-Z0-9/.-]*$/.test(t) && /[A-Z]{4,}/.test(t) && t.length > 10) continue // SKU alfanumerik
+    kept.push(token)
+    if (kept.length >= 7) break
+  }
+  // Brand = token pertama, seri = token berikut (buang warna & sisa teknis)
+  const brand = kept[0] ?? ''
+  const series: string[] = []
+  for (const token of kept.slice(1)) {
+    const t = token.toUpperCase()
+    if (/^(BLACK|WHITE|GREY|GRAY)$/.test(t)) continue
+    if (/^(PC|KIT)$/.test(t)) continue
+    if (/^(READY|XMP|EXPO|RGB)$/.test(t)) continue
+    if (/^\d/.test(t) && !/[A-Z]{2,}/.test(t)) continue
+    series.push(token)
+    if (series.length >= 3) break
+  }
+  const cap = capMatch ? `${capMatch[1]}GB` : ''
+  const speed = speedMatch ? speedMatch[1] : ''
+  const parts = [brand, ...series.slice(0, 2), `DDR${ddr}`, cap, speed].filter(Boolean)
+  if (parts.length < 3) return null
+  return titleCase(parts.join(' '))
+}
+
+/** "SSD VISIPRO VAULT 128GB SATA M.2 SDVPM226..." -> "Visipro Vault 128GB SATA M.2"
+ *  "SSD LEXAR 1TB NM610 PRO M.2 2280 NVMe PCIe Gen3x4 3300MB/s LNM610..." -> "Lexar NM610 Pro 1TB NVMe Gen3" */
+function shortenStorageName(raw: string): string | null {
+  const upper = raw.toUpperCase()
+  // Kapasitas: "128GB"/"1TB" yang berdiri sendiri (BUKAN bagian SKU menempel)
+  const capMatch = raw.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s?(GB|TB)\b/i)
+  if (!capMatch) return null
+  const gen = upper.match(/GEN\s?([345])/)?.[1] ?? upper.match(/PCIE\s*([345])\.0/)?.[1] ?? ''
+  const iface = upper.includes('NVME') ? 'NVMe' : (upper.includes('SATA') ? 'SATA' : '')
+  const stopWords = new Set(['SSD', 'HDD', 'HARDDISK', 'HARDISK', 'M.2', '2280', '2230', '2242', '22110', '2.5', '3.5', 'SATA', 'NVME', 'PCIE', 'BLACK', 'WHITE', 'GREY', 'GRAY', 'BLUE', 'RED', 'WITH', 'HEATSINK', 'READ', 'WRITE', 'UP', 'TO', 'VALUE', 'III', 'X4', 'X2', 'LOW', 'PROFILE', 'PENDINGIN', '3D', 'NAND', 'GRAPHENE', 'SATA6GB/S', '6GB/S'])
+  const tokens = raw
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+  const kept: string[] = []
+  for (const token of tokens) {
+    const t = token.toUpperCase().replace(/[^A-Z0-9/.]/g, '')
+    if (/^\d+(\.\d+)?(GB|TB)$/.test(t)) continue
+    if (/^\d{3,5}MB\/S$/.test(t)) continue       // 3300MB/s, 560MB/S
+    if (/^\d+(,\d+)?\/\d+(,\d+)?$/.test(t)) continue // 7,250/6,900
+    if (/^GEN\d/.test(t)) continue
+    if (/^PCIE/i.test(t)) continue
+    if (stopWords.has(t)) continue
+    if (/^[\dX/.,"]+$/.test(t)) continue           // angka/dimensi murni
+    if (/^[A-Z]+\d+[A-Z0-9/.-]+\d[A-Z0-9/.-]*$/.test(t) && t.length > 8) continue // SKU menempel
+    if (/^[A-Z0-9/.-]{12,}$/.test(t)) continue    // SKU panjang
+    kept.push(token)
+    if (kept.length >= 6) break
+  }
+  // Brand = token pertama, seri = token bermakna berikut (buang kata pengisi)
+  const filler = new Set(['NAN', 'NAND', 'WITH', 'AND', 'THE', 'FOR', 'UP', 'TO'])
+  const brand = kept[0] ?? ''
+  const series: string[] = []
+  for (const token of kept.slice(1)) {
+    const t = token.toUpperCase()
+    if (filler.has(t)) continue
+    if (/^\d/.test(t) && !/[A-Z]{2,}/.test(t)) continue
+    series.push(token)
+    if (series.length >= 3) break
+  }
+  const cap = capMatch ? `${capMatch[1].replace(',', '.')} ${capMatch[2].toUpperCase()}` : ''
+  const tail = [iface, gen ? `Gen${gen}` : ''].filter(Boolean).join(' ')
+  const parts = [brand, ...series.slice(0, 2), cap, tail].filter(Boolean)
+  if (parts.length < 3) return null
+  return parts.join(' ')
+}
+
+/** Title Case + caps resmi istilah teknis & brand */
+function titleCase(raw: string): string {
+  let name = raw.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
+    const keep: Record<string, string> = {
+      Xpg: 'XPG', Gammix: 'GamMIX', Spectrix: 'Spectrix',
+      Vengeance: 'Vengeance', Lpx: 'LPX', Ripjaws: 'Ripjaws', Trident: 'Trident',
+      Tforce: 'T-Force', Delta: 'Delta', Vulcan: 'Vulcan', Elite: 'Elite',
+      Gb: 'GB', Mhz: 'MHz', Mt: 'MT', Cl: 'CL', Pc: 'PC', Sodimm: 'SODIMM',
+    }
+  name = name.split(' ').map((w) => keep[w] ?? w).join(' ')
+  return name
+}
+
+/** Ringkasan ramah-awam untuk kartu Builder: kapasitas + kecepatan + tipe. */
+function friendlySpec(product: MappedProduct): string {
+  const specs = specOf(product)
+  const name = String(product.name ?? '')
+  const cat = String(product.category ?? '').toLowerCase()
+  const pick = (re: RegExp) => (name.match(re)?.[0] ?? '').toUpperCase()
+  if (cat.includes('ram') || cat.includes('memory')) {
+    const cap = pick(/\d+\s?GB/i)
+    const speed = pick(/\d{4}\s?MT\/S/i) || pick(/\d{4}\s?MHZ/i)
+    const type = String(specs.ramType ?? pick(/DDR\d/i) ?? '')
+    return [cap, type, speed].filter(Boolean).join(' · ') || specLine(product)
+  }
+  if (cat.includes('cpu') || cat.includes('processor')) {
+    const model = name.match(/(Ryzen\s+\d+\s+\S+|Core\s+(?:Ultra\s+)?[a-z]?\d+\S*)/i)?.[0]
+    const tail = [specs.socket ? String(specs.socket) : ''].filter(Boolean).join(' · ')
+    return [model, tail].filter(Boolean).join(' · ') || specLine(product)
+  }
+  return specLine(product)
+}
+
 function mismatch(a?: unknown, b?: unknown) {
   if (!a || !b) return false
   return String(a).trim().toLowerCase() !== String(b).trim().toLowerCase()
@@ -83,7 +280,7 @@ export default function Builder() {
       setLoading(true)
       setLoadError('')
       try {
-        const list = await productsApi.getAllProducts({ type: 'sparepart' })
+        const res = await productsApi.getAll({ type: 'sparepart', per_page: 100 })
         if (cancelled) return
         setProducts(list.map(mapProduct).filter((item) => item.type !== 'prebuilt_pc'))
       } catch (err) {
@@ -114,7 +311,7 @@ export default function Builder() {
     return () => observer.disconnect()
   }, [])
 
-  // Kelompokkan produk ke slot, urut dari termurah
+  // Kelompokkan produk ke slot berdasar kategori
   const optionsBySlot = useMemo(() => {
     const map: Record<string, MappedProduct[]> = {}
     for (const slot of slots) map[slot.id] = []
@@ -123,7 +320,6 @@ export default function Builder() {
       const slot = slots.find((s) => s.categoryKey === categoryKey)
       if (slot) map[slot.id].push(product)
     }
-    for (const slot of slots) map[slot.id].sort((a, b) => a.price - b.price)
     return map
   }, [products])
 
@@ -131,6 +327,28 @@ export default function Builder() {
   for (const slot of slots) {
     picked[slot.id] = (optionsBySlot[slot.id] ?? []).find((item) => item.id === selected[slot.id])
   }
+
+  // Kelompokkan produk ke slot: yang cocok pilihan user di atas, sisanya di bawah.
+  // useMemo didefinisikan setelah `picked` agar sorting mengikuti pilihan terkini.
+  const sortedBySlot = useMemo(() => {
+    const map: Record<string, MappedProduct[]> = {}
+    for (const slot of slots) {
+      const items = optionsBySlot[slot.id] ?? []
+      const compatible: MappedProduct[] = []
+      const rest: MappedProduct[] = []
+      for (const item of items) {
+        const soldOut = item.status === 'Habis'
+        const bad = !soldOut && hintIncompatible(slot.id, item, picked)
+        if (bad) rest.push(item)
+        else compatible.push(item)
+      }
+      compatible.sort((a, b) => a.price - b.price)
+      rest.sort((a, b) => a.price - b.price)
+      map[slot.id] = [...compatible, ...rest]
+    }
+    return map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsBySlot, JSON.stringify(selected)])
 
   const availableSlots = slots.filter((slot) => (optionsBySlot[slot.id] ?? []).length > 0)
   const unavailableSlots = slots.filter((slot) => (optionsBySlot[slot.id] ?? []).length === 0)
@@ -265,7 +483,8 @@ export default function Builder() {
           {!loading && loadError && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Gagal memuat komponen</h2><p>{loadError}</p></div>}
 
           {!loading && !loadError && slots.map((slot, index) => {
-            const options = optionsBySlot[slot.id] ?? []
+            const options = sortedBySlot[slot.id] ?? []
+            const compatibleCount = options.filter((item) => item.status !== 'Habis' && !hintIncompatible(slot.id, item, picked)).length
             const option = picked[slot.id]
             const isOpen = openId === slot.id
             const unavailable = options.length === 0
@@ -281,16 +500,6 @@ export default function Builder() {
                     <small>{slot.label.toUpperCase()}</small>
                     <strong>{option?.name ?? (unavailable ? 'Belum tersedia di katalog' : 'Belum dipilih')}</strong>
                     <span>{option ? specLine(option) : unavailable ? 'Produk belum ditambahkan di backend' : 'Pilih komponen yang kompatibel'}</span>
-                    {slot.id === 'cooling' && option && (
-                      <div className="sf-builder-qty-row">
-                        <div className="sf-builder-qty" aria-label="Jumlah pendingin">
-                          <button type="button" aria-label="Kurangi jumlah pendingin" disabled={effectiveCoolingQty <= 1} onClick={() => setCoolingQty((quantity) => Math.max(1, Math.min(quantity, maxCoolingQty) - 1))}>−</button>
-                          <span>{effectiveCoolingQty}</span>
-                          <button type="button" aria-label="Tambah jumlah pendingin" disabled={effectiveCoolingQty >= maxCoolingQty} onClick={() => setCoolingQty((quantity) => Math.min(maxCoolingQty, Math.min(quantity, maxCoolingQty) + 1))}>+</button>
-                        </div>
-                        <small className="sf-builder-qty-stock">Stok {option.stock}</small>
-                      </div>
-                    )}
                   </div>
                   <div className="sf-builder-part-price">
                     {option ? (
@@ -315,7 +524,7 @@ export default function Builder() {
                 {isOpen && (
                   <div className="sf-pick-panel">
                     <div className="sf-pick-panel-head">
-                      <span>Menampilkan <strong>{options.length}</strong> {slot.label}</span>
+                      <span>Menampilkan <strong>{options.length}</strong> {slot.label}{compatibleCount > 0 && compatibleCount < options.length ? <> · <strong>{compatibleCount} cocok</strong> dengan pilihanmu</> : null}</span>
                       {option && <button type="button" onClick={() => choose(slot.id, null)}>Hapus pilihan</button>}
                     </div>
                     <div className="sf-pick-grid">
@@ -339,8 +548,8 @@ export default function Builder() {
                               {!isSelected && !soldOut && incompatible && <span className="sf-pick-badge is-warning">TIDAK COCOK</span>}
                             </span>
                             <span className="sf-pick-tag">{slot.label.toUpperCase()}</span>
-                            <strong className="sf-pick-name">{item.name}</strong>
-                            <span className="sf-pick-spec">{specLine(item)}</span>
+                            <strong className="sf-pick-name">{cleanDisplayName(item.name, item.category)}</strong>
+                            <span className="sf-pick-spec">{friendlySpec(item)}</span>
                             <span className="sf-pick-foot">
                               <span><small>Harga</small><b>{formatRupiah(item.price)}</b></span>
                               <span className="sf-pick-add">{isSelected ? '✓' : '+'}</span>

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { authApi, voucherApi } from '../lib/api'
+import { authApi, cartApi, voucherApi } from '../lib/api'
 import type { StoreProduct } from './data'
 import './storefront.css'
 
@@ -121,6 +121,7 @@ function StoreHeader() {
     { to: '/katalog', label: 'Katalog' },
     { to: '/rakit-pc', label: 'Rakit PC' },
     { to: '/prebuilt-pc', label: 'Prebuilt PC' },
+    { to: '/pesanan-saya', label: 'Pesanan Saya' },
     { to: '/tentang', label: 'Tentang Kami' },
   ]
 
@@ -215,19 +216,20 @@ export default function StorefrontLayout() {
         quantity: limit === null ? Math.max(1, quantity) : Math.min(Math.max(1, quantity), limit),
       }]
     })
+    // Sync ke backend kalau produk asli dari database (butuh login)
+    if (isOrderable(product) && authApi.getToken()) {
+      void cartApi.add(product.slug, quantity).catch(() => {})
+    }
   }
 
   function setQuantity(slug: string, quantity: number) {
     if (quantity < 1) return
-    setItems((current) => current.map((item) => {
-      if (item.product.slug !== slug) return item
-      const limit = stockLimit(item.product)
-      return { ...item, quantity: limit === null ? quantity : Math.min(quantity, limit) }
-    }))
+    setItems((current) => current.map((item) => item.product.slug === slug ? { ...item, quantity } : item))
   }
 
   function removeFromCart(slug: string) {
     setItems((current) => current.filter((item) => item.product.slug !== slug))
+    void cartApi.remove(slug).catch(() => {})
   }
 
   async function applyVoucher(code: string) {
@@ -253,6 +255,7 @@ export default function StorefrontLayout() {
     clearCart: () => {
       setItems([])
       setVoucher(null)
+      if (authApi.getToken()) void cartApi.clear().catch(() => {})
     },
     applyVoucher,
     removeVoucher: () => setVoucher(null),

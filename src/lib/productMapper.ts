@@ -68,6 +68,18 @@ export function upgradesToStore(list: unknown, fallbackImage: string): StoreUpgr
   }))
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  CPU: 'Processor',
+  GPU: 'VGA',
+  RAM: 'Memory',
+  SSD: 'Storage',
+  PSU: 'Power Supply',
+}
+
+export function categoryLabel(raw: string): string {
+  return CATEGORY_LABELS[raw] ?? raw
+}
+
 export function mapProduct(p: any): MappedProduct {
   const id = String(p._id ?? p.id ?? '')
   const image = String(p.image ?? p.image_url ?? '')
@@ -76,12 +88,13 @@ export function mapProduct(p: any): MappedProduct {
   const isActive = p.status === undefined || p.status === 'Aktif' || p.status === 'Tersedia'
   const description =
     p.description || specs.slice(0, 4).map(([, value]) => value).join(' · ')
+  const category = categoryLabel(String(p.category ?? ''))
 
   return {
     slug: id,
     id,
     name: String(p.name ?? ''),
-    category: String(p.category ?? ''),
+    category,
     brand: String(p.brand ?? ''),
     type: String(p.type ?? ''),
     price: Number(p.price ?? 0),

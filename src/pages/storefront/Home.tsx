@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { productsApi } from '../../lib/api'
-import { SPAREPART_ADMIN_CATEGORIES, SPAREPART_CATEGORY_GROUPS } from '../../lib/categories'
-import { mapProduct, type MappedProduct } from '../../lib/productMapper'
-import { ProductGridSkeleton } from '../../components/Skeleton'
+import { componentProducts, categoryLinks, prebuiltProducts } from '../../storefront/data'
 import { ProductCard, SectionHeading, StoreIcon } from '../../storefront/StorefrontUI'
 
 const promises = [
@@ -13,7 +10,14 @@ const promises = [
   { icon: 'card', title: 'Bisa Cicilan', description: '0% Bunga Berbagai Mitra' },
 ]
 
-const reviews = [
+export interface HomeReview {
+  name: string
+  role: string
+  quote: string
+  rating: number
+}
+
+const fallbackReviews: HomeReview[] = [
   { name: 'Rian Hidayat', role: 'Hardcore Gamer', quote: 'Rakit PC di RigCraft rapi banget! Cable management super bersih dan dapat stress test 24 jam sebelum dikirim. Sangat puas.', rating: 5 },
   { name: 'Jessica Clara', role: '3D Rendering Artist', quote: 'Konsultasi spek buat rendering dibantu banget sama tim RigCraft. Dapat komponen garansi resmi dengan harga jujur.', rating: 5 },
   { name: 'Dwi Nugroho', role: 'Content Creator', quote: 'Packing kayunya tebal dan aman dikirim sampai Surabaya. PC datang langsung plug and play siap kerja.', rating: 5 },
@@ -26,57 +30,38 @@ const gallery = [
   'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=700&q=85',
 ]
 
-export default function Home() {
-  const [featuredTab, setFeaturedTab] = useState('Best Seller')
-  const [components, setComponents] = useState<MappedProduct[]>([])
-  const [prebuilts, setPrebuilts] = useState<MappedProduct[]>([])
-  const [loadingProducts, setLoadingProducts] = useState(true)
-  const [productError, setProductError] = useState('')
-
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setLoadingProducts(true)
-      setProductError('')
-      try {
-        const [prebuiltRes, ...componentResults] = await Promise.all([
-          productsApi.getAll({ type: 'prebuilt_pc', per_page: 4 }),
-          ...SPAREPART_ADMIN_CATEGORIES.map((category) =>
-            productsApi.getAll({ type: 'sparepart', category, per_page: 2 }),
-          ),
-        ])
-        if (cancelled) return
-        const groups = componentResults.map((result) =>
-          (result.data ?? []).map(mapProduct).filter((product) => product.type !== 'prebuilt_pc'),
-        )
-        const interleaved: MappedProduct[] = []
-        for (let index = 0; index < 2; index += 1) {
-          groups.forEach((group) => {
-            if (group[index]) interleaved.push(group[index])
-          })
-        }
-        setComponents(interleaved)
-        setPrebuilts((prebuiltRes.data ?? []).map(mapProduct).filter((product) => product.type === 'prebuilt_pc'))
-      } catch (err) {
-        if (!cancelled) setProductError(err instanceof Error ? err.message : 'Gagal memuat produk.')
-      } finally {
-        if (!cancelled) setLoadingProducts(false)
+function spreadByCategory(items: MappedProduct[]): MappedProduct[] {
+  const buckets = new Map<string, MappedProduct[]>()
+  for (const item of items) {
+    const key = item.category || 'Lainnya'
+    const list = buckets.get(key)
+    if (list) list.push(item)
+    else buckets.set(key, [item])
+  }
+  const queues = [...buckets.values()]
+  const result: MappedProduct[] = []
+  let round = 0
+  while (result.length < items.length) {
+    let added = false
+    for (const queue of queues) {
+      if (round < queue.length) {
+        result.push(queue[round])
+        added = true
       }
     }
-    load()
-    return () => { cancelled = true }
-  }, [])
+    if (!added) break
+    round += 1
+  }
+  return result
+}
 
-  const tabs = useMemo(
-    () => prebuilts.length > 0 ? ['Best Seller', 'Komponen Populer', 'Prebuilt Terlaris'] : ['Best Seller', 'Komponen Populer'],
-    [prebuilts.length],
-  )
-  const activeTab = tabs.includes(featuredTab) ? featuredTab : tabs[0]
-  const shownProducts = activeTab === 'Prebuilt Terlaris'
-    ? prebuilts.slice(0, 4)
-    : activeTab === 'Komponen Populer'
-      ? components.slice(4, 8)
-      : components.slice(0, 4)
+export default function Home() {
+  const [featuredTab, setFeaturedTab] = useState('Best Seller')
+  const shownProducts = featuredTab === 'Prebuilt Terlaris'
+    ? prebuiltProducts.slice(0, 4)
+    : featuredTab === 'Komponen Populer'
+      ? componentProducts.slice(2, 6)
+      : componentProducts.slice(0, 4)
 
   return (
     <>

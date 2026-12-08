@@ -20,7 +20,7 @@ export default function Prebuilt() {
       setLoading(true)
       setError('')
       try {
-        const list = await productsApi.getAllProducts({ type: 'prebuilt_pc' })
+        const res = await productsApi.getAll({ type: 'prebuilt_pc', per_page: 100 })
         if (cancelled) return
         setProducts(list.map(mapProduct).filter((item) => item.type === 'prebuilt_pc'))
       } catch (err) {

@@ -86,17 +86,21 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    if (response.status === 401) {
-      const isAuthCall = endpoint.startsWith('/auth/login') || endpoint.startsWith('/auth/register') || endpoint.startsWith('/auth/logout')
-      if (!isAuthCall) {
-        clearSession()
-        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
-      }
-    }
-    throw new ApiError(data.message || `Request failed with status ${response.status}`, response.status)
+    throw new Error(data.message || `Request failed with status ${response.status}`)
   }
 
   return data
+}
+
+function errorMessage(data: any, status: number): string {
+  if (typeof data?.message === 'string' && data.message) return data.message
+  // Laravel validation: { success: false, errors: { email: [...], password: [...] } }
+  const errs = data?.errors
+  if (errs && typeof errs === 'object') {
+    const msgs = Object.values(errs).flat().map(String).filter(Boolean)
+    if (msgs.length) return msgs.join(' ')
+  }
+  return `Request failed with status ${status}`
 }
 
 // -------------------------------------------------------------
@@ -162,31 +166,22 @@ export const authApi = {
 // -------------------------------------------------------------
 // Products Catalog & Details (FR-002, FR-003, FR-005)
 // -------------------------------------------------------------
-export interface ProductQuery {
-  q?: string
-  search?: string
-  category?: string
-  type?: string
-  brand?: string
-  min_price?: number
-  max_price?: number
-  socket?: string
-  ramType?: string
-  sort?: string
-  page?: number
-  per_page?: number
-  limit?: number
-}
-
-export interface ProductListMeta {
-  total: number
-  page: number
-  per_page: number
-  total_pages: number
-}
-
 export const productsApi = {
-  async getAll(params: ProductQuery = {}) {
+  async getAll(params: {
+    q?: string
+    search?: string
+    category?: string
+    type?: string
+    brand?: string
+    min_price?: number
+    max_price?: number
+    socket?: string
+    ramType?: string
+    sort?: string
+    page?: number
+    per_page?: number
+    limit?: number
+  } = {}) {
     const query = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== '') query.append(k, String(v))
@@ -198,46 +193,6 @@ export const productsApi = {
       data: any[]
       meta?: ProductListMeta
     }>(`/products${qs}`)
-  },
-
-  async getAllProducts(params: Omit<ProductQuery, 'page' | 'per_page' | 'limit'> = {}) {
-    const perPage = 100
-    const sort = params.sort || 'price_asc'
-    const collected: any[] = []
-    const query = { ...params, sort, per_page: perPage }
-
-    const first = await productsApi.getAll({ ...query, page: 1 })
-    collected.push(...(Array.isArray(first.data) ? first.data : []))
-
-    if (first.meta && Number.isFinite(Number(first.meta.total_pages))) {
-      const totalPages = Math.min(100, Math.max(0, Number(first.meta.total_pages)))
-      if (totalPages > 1) {
-        const rest = await Promise.all(
-          Array.from({ length: totalPages - 1 }, (_, index) =>
-            productsApi.getAll({ ...query, page: index + 2 }),
-          ),
-        )
-        rest.forEach((res) => collected.push(...(Array.isArray(res.data) ? res.data : [])))
-      }
-    } else if (collected.length >= perPage) {
-      let page = 2
-      while (page <= 100) {
-        const res = await productsApi.getAll({ ...query, page })
-        const batch = Array.isArray(res.data) ? res.data : []
-        collected.push(...batch)
-        if (batch.length < perPage) break
-        page += 1
-      }
-    }
-
-    const seen = new Set<string>()
-    return collected.filter((item) => {
-      const id = String(item?._id ?? item?.id ?? '')
-      if (!id) return true
-      if (seen.has(id)) return false
-      seen.add(id)
-      return true
-    })
   },
 
   async getById(id: string) {
@@ -359,6 +314,12 @@ export const ordersApi = {
     })
   },
 
+  async snapToken(id: string) {
+    return request<{ success: boolean; message?: string; data: any }>(`/orders/${id}/snap-token`, {
+      method: 'POST',
+    })
+  },
+
   async getMyOrders() {
     return request<{ success: boolean; data: any[] }>('/orders')
   },
@@ -422,6 +383,14 @@ export const adminApi = {
   async getOrders(status?: string) {
     const qs = status ? `?status=${encodeURIComponent(status)}` : ''
     return request<{ success: boolean; count?: number; data: any[] }>(`/admin/orders${qs}`)
+  },
+
+  async getUsers(params: { q?: string; role?: string } = {}) {
+    const query = new URLSearchParams()
+    if (params.q) query.append('q', params.q)
+    if (params.role) query.append('role', params.role)
+    const qs = query.toString() ? `?${query.toString()}` : ''
+    return request<{ success: boolean; count?: number; data: any[] }>(`/admin/users${qs}`)
   },
 
   async updateOrderStatus(id: string, status: string) {

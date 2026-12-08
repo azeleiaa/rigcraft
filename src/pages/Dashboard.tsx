@@ -18,13 +18,19 @@ function parseNumber(value: unknown): number {
   return digits ? Number(digits) || 0 : 0
 }
 
+function moneyToNumber(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw
+  // Backend mengirim string terformat "Rp 1.234.567" — kembalikan ke angka
+  const digits = String(raw ?? '').replace(/[^0-9]/g, '')
+  return digits ? Number(digits) : 0
+}
 function statValue(stat: any) {
-  const label = String(stat.label ?? stat.title ?? stat.name ?? '').toLowerCase()
-  const numeric = parseNumber(stat?.raw ?? stat?.value ?? stat?.total ?? stat?.count)
-  if (numeric) {
-    return /pendapatan|revenue|penjualan|omzet/.test(label) ? formatRupiah(numeric) : numeric.toLocaleString('id-ID')
+  const value = stat?.value
+  if (typeof value === 'number') {
+    const label = String(stat.label ?? stat.title ?? stat.name ?? '').toLowerCase()
+    return /pendapatan|revenue|penjualan|omzet/.test(label) ? formatRupiah(value) : value.toLocaleString('id-ID')
   }
-  return String(stat?.value ?? stat?.raw ?? '-')
+  return String(value ?? '-')
 }
 
 function shortDay(raw: unknown) {
@@ -44,8 +50,7 @@ function shortMoney(value: number) {
 export default function Dashboard() {
   const [stats, setStats] = useState<any[]>([])
   const [chart, setChart] = useState<{ label: string; value: number }[]>([])
-  const [distribution, setDistribution] = useState<{ label: string; value: number; percentage: number }[]>([])
-
+  const [distribution, setDistribution] = useState<{ label: string; value: number }[]>([])
   const [recent, setRecent] = useState<OrderView[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -63,21 +68,22 @@ export default function Dashboard() {
       setChart(
         sales.map((item: any) => ({
           label: shortDay(item.label ?? item.day ?? item.date ?? item.name),
-          value: parseNumber(item.value ?? item.total ?? item.revenue ?? item.sales ?? item.amount),
+          value: Number(item.value ?? item.total ?? item.revenue ?? item.sales ?? item.amount ?? 0),
         })),
       )
 
       const dist = d?.categoryDistribution
       const distEntries: any[] = Array.isArray(dist)
-        ? dist
+        ? dist.map((item: any) => item.percentage !== undefined && item.value === undefined
+          ? { ...item, value: item.percentage }
+          : item)
         : dist && typeof dist === 'object'
-          ? Object.entries(dist).map(([label, value]) => ({ label, value }))
+          ? Object.entries(dist).map(([label, value]) => ({ label, value: moneyToNumber(value) }))
           : []
       setDistribution(
         distEntries.map((item: any) => ({
           label: String(item.category ?? item.name ?? item.label ?? '-'),
-          value: parseNumber(item.count ?? item.value ?? item.total),
-          percentage: item.percentage === undefined || item.percentage === null ? -1 : parseNumber(item.percentage),
+          value: Number(item.count ?? item.value ?? item.total ?? 0),
         })),
       )
 
@@ -90,10 +96,10 @@ export default function Dashboard() {
   }
 
   useEffect(() => { load() }, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
 
   const highest = Math.max(1, ...chart.map((row) => row.value))
   const chartTotal = chart.reduce((sum, row) => sum + row.value, 0)
-  const highestDist = Math.max(1, ...distribution.map((row) => row.value))
   const monthLabel = new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }).toUpperCase()
 
   if (loading) {
@@ -198,8 +204,8 @@ export default function Dashboard() {
             <div className="progress-list">
               {distribution.map((row, index) => (
                 <div className="progress-item" key={row.label}>
-                  <div className="progress-item-header"><span className="progress-item-rank">{String(index + 1).padStart(2, '0')}</span><span className="progress-item-label">{row.label}</span><span className="progress-item-value">{row.percentage >= 0 ? `${Math.round(row.percentage)}%` : row.value.toLocaleString('id-ID')}</span></div>
-                  <div className="progress-bar"><div className="progress-bar-fill" style={{ width: `${row.percentage >= 0 ? Math.min(100, row.percentage) : (row.value / highestDist) * 100}%` }} /></div>
+                  <div className="progress-item-header"><span className="progress-item-rank">{String(index + 1).padStart(2, '0')}</span><span className="progress-item-label">{row.label}</span><span className="progress-item-value">{row.value}</span></div>
+                  <div className="progress-bar"><div className="progress-bar-fill" style={{ width: `${(row.value / highestDist) * 100}%` }} /></div>
                 </div>
               ))}
             </div>

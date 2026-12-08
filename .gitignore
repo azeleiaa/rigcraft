@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
 
 # Editor directories and files
 .vscode/*
@@ -24,11 +26,6 @@ dist-ssr
 *.sw?
 .vercel
 
-# Laravel API local files and dependencies
-/api/.env
-/api/.env.*
-!/api/.env.example
-/api/vendor
-/api/storage/**
-/api/bootstrap/cache/*.php
-/api/.phpunit.result.cache
+# Laravel API pindah ke repo terpisah rigcraft-api (folder api/ sudah dihapus di e900e4f).
+# Contoh env frontend tetap di-commit agar dev baru tahu variabel yang dibutuhkan:
+!/.env.example

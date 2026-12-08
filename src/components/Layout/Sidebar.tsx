@@ -46,6 +46,25 @@ const navItems = [
     ),
   },
   {
+    path: '/voucher',
+    label: 'Voucher',
+    icon: (
+      <svg viewBox="0 0 24 24">
+        <path d="M3 9V7a2 2 0 012-2h14a2 2 0 012 2v2a2.5 2.5 0 000 5v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2.5 2.5 0 000-5z" />
+        <path d="M13 5v2m0 4v2m0 4v2" strokeDasharray="2 2" />
+      </svg>
+    ),
+  },
+  {
+    path: '/ulasan',
+    label: 'Ulasan',
+    icon: (
+      <svg viewBox="0 0 24 24">
+        <path d="M12 2l2.9 6.26L21.5 9.3l-4.9 4.5 1.35 6.7L12 17.8 6.05 20.5l1.35-6.7-4.9-4.5 6.6-1.04L12 2z" />
+      </svg>
+    ),
+  },
+  {
     path: '/laporan',
     label: 'Laporan',
     icon: (

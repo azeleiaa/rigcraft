@@ -25,6 +25,12 @@ export interface OrderView {
   status: string
 }
 
+export function moneyToNumber(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw
+  const digits = String(raw ?? '').replace(/[^0-9]/g, '')
+  return digits ? Number(digits) : 0
+}
+
 // Membaca pesanan dari backend dengan beberapa kemungkinan nama field
 export function orderView(o: any): OrderView {
   const id = String(o._id ?? o.id ?? '')
@@ -41,13 +47,15 @@ export function orderView(o: any): OrderView {
         : `${names[0]} +${names.length - 1} lainnya`
   const directCustomer = typeof o.customer === 'string' ? o.customer : ''
 
+  // Backend mengirim total sebagai string "Rp ..." dan id sebagai orderNumber
+  const number = String(o.orderNumber ?? o.order_number ?? o.number ?? id)
   return {
     id,
     number: String(o.orderNumber ?? o.order_number ?? id),
-    customer: String(o.customerName ?? o.customer_name ?? o.user?.name ?? o.customer?.name ?? (directCustomer || '-')),
+    customer: String(o.customerName ?? o.customer_name ?? o.user?.name ?? o.customer?.name ?? '-'),
     product,
     date: formatDate(o.created_at ?? o.createdAt ?? o.date),
-    total: parseNumber(o.totalAmount ?? o.total_amount ?? o.total ?? o.totalPrice),
+    total: Number(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
     status: String(o.status ?? '-'),
   }
 }
