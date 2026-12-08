@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { productsApi } from '../../lib/api'
 import { mapProduct, type MappedProduct } from '../../lib/productMapper'
+import { ProductGridSkeleton } from '../../components/Skeleton'
 import { ProductCard, StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
 
 export default function Prebuilt() {
@@ -19,9 +20,9 @@ export default function Prebuilt() {
       setLoading(true)
       setError('')
       try {
-        const res = await productsApi.getAll({ type: 'prebuilt_pc', per_page: 100 })
+        const list = await productsApi.getAllProducts({ type: 'prebuilt_pc' })
         if (cancelled) return
-        setProducts((res.data ?? []).map(mapProduct).filter((item) => item.type === 'prebuilt_pc'))
+        setProducts(list.map(mapProduct).filter((item) => item.type === 'prebuilt_pc'))
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Gagal memuat produk.')
       } finally {
@@ -102,11 +103,13 @@ export default function Prebuilt() {
             </label>
           </div>
 
-          {loading && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Memuat produk...</h2><p>Server mungkin butuh beberapa detik jika baru bangun.</p></div>}
+          {loading && <ProductGridSkeleton count={6} className="sf-catalog-grid" />}
           {!loading && error && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Gagal memuat produk</h2><p>{error}</p></div>}
           {!loading && !error && (filtered.length
             ? <div className="sf-product-grid sf-catalog-grid">{filtered.map((product) => <ProductCard product={product} kind="prebuilt" key={product.id} />)}</div>
-            : <div className="sf-empty-results"><StoreIcon name="search" /><h2>PC tidak ditemukan</h2><p>Coba ubah tipe, brand, atau budget.</p></div>)}
+            : products.length === 0
+              ? <div className="sf-empty-results"><StoreIcon name="search" /><h2>Belum ada PC prebuilt</h2><p>Produk prebuilt belum ditambahkan ke katalog. Sementara itu, kamu bisa mulai merakit komponen sendiri.</p><Link className="sf-button sf-button-small" to="/rakit-pc">Mulai Rakit PC</Link></div>
+              : <div className="sf-empty-results"><StoreIcon name="search" /><h2>PC tidak ditemukan</h2><p>Coba ubah tipe, brand, atau budget.</p></div>)}
         </div>
       </section>
     </>

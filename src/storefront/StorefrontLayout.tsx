@@ -4,7 +4,7 @@ import { authApi, voucherApi } from '../lib/api'
 import type { StoreProduct } from './data'
 import './storefront.css'
 
-export type CartProduct = StoreProduct & { type?: string }
+export type CartProduct = StoreProduct & { type?: string; stock?: number }
 
 export interface CartItem {
   product: CartProduct
@@ -31,8 +31,15 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null)
 
-// Kunci baru: membuang keranjang lama yang berisi data dummy
-const CART_KEY = 'rigcraft-store-cart-v2'
+// Kunci baru: membuang keranjang lama yang belum menyimpan stok produk
+const CART_KEY = 'rigcraft-store-cart-v3'
+
+function stockLimit(product: StoreProduct): number | null {
+  const rawStock = (product as CartProduct).stock
+  if (rawStock === undefined || rawStock === null) return null
+  const stock = Number(rawStock)
+  return Number.isFinite(stock) ? Math.max(0, stock) : null
+}
 
 // Hanya produk dari database (ID Mongo 24 karakter hex) yang bisa dipesan lewat API
 export function isOrderable(product: StoreProduct) {
@@ -42,10 +49,17 @@ export function isOrderable(product: StoreProduct) {
 function loadCart(): CartItem[] {
   try {
     window.localStorage.removeItem('rigcraft-store-cart')
+    window.localStorage.removeItem('rigcraft-store-cart-v2')
     const saved = window.localStorage.getItem(CART_KEY)
     const parsed = saved ? JSON.parse(saved) : []
     if (!Array.isArray(parsed)) return []
-    return (parsed as CartItem[]).filter((item) => item?.product?.slug && item.quantity > 0)
+    return (parsed as CartItem[])
+      .filter((item) => item?.product?.slug && item.quantity > 0)
+      .map((item) => {
+        const limit = stockLimit(item.product)
+        return { ...item, quantity: limit === null ? item.quantity : Math.min(item.quantity, limit) }
+      })
+      .filter((item) => item.quantity > 0)
   } catch {
     return []
   }
@@ -62,6 +76,7 @@ function toCartProduct(product: StoreProduct): CartProduct {
     image: product.image,
     status: product.status,
     type: (product as { type?: string }).type,
+    stock: (product as { stock?: number }).stock,
   }
 }
 
@@ -180,16 +195,35 @@ export default function StorefrontLayout() {
   }, [subtotal])
 
   function addToCart(product: StoreProduct, quantity = 1) {
+    const limit = stockLimit(product)
+    if (limit === 0) return
     setItems((current) => {
       const existing = current.find((item) => item.product.slug === product.slug)
-      if (existing) return current.map((item) => item.product.slug === product.slug ? { ...item, quantity: item.quantity + quantity } : item)
-      return [...current, { product: toCartProduct(product), quantity }]
+      if (existing) {
+        return current.map((item) => {
+          if (item.product.slug !== product.slug) return item
+          const nextQuantity = item.quantity + Math.max(1, quantity)
+          return {
+            ...item,
+            product: { ...item.product, stock: (product as CartProduct).stock ?? item.product.stock },
+            quantity: limit === null ? nextQuantity : Math.min(nextQuantity, limit),
+          }
+        })
+      }
+      return [...current, {
+        product: toCartProduct(product),
+        quantity: limit === null ? Math.max(1, quantity) : Math.min(Math.max(1, quantity), limit),
+      }]
     })
   }
 
   function setQuantity(slug: string, quantity: number) {
     if (quantity < 1) return
-    setItems((current) => current.map((item) => item.product.slug === slug ? { ...item, quantity } : item))
+    setItems((current) => current.map((item) => {
+      if (item.product.slug !== slug) return item
+      const limit = stockLimit(item.product)
+      return { ...item, quantity: limit === null ? quantity : Math.min(quantity, limit) }
+    }))
   }
 
   function removeFromCart(slug: string) {

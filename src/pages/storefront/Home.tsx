@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { componentProducts, categoryLinks, prebuiltProducts } from '../../storefront/data'
+import { productsApi } from '../../lib/api'
+import { SPAREPART_ADMIN_CATEGORIES, SPAREPART_CATEGORY_GROUPS } from '../../lib/categories'
+import { mapProduct, type MappedProduct } from '../../lib/productMapper'
+import { ProductGridSkeleton } from '../../components/Skeleton'
 import { ProductCard, SectionHeading, StoreIcon } from '../../storefront/StorefrontUI'
 
 const promises = [
@@ -25,11 +28,55 @@ const gallery = [
 
 export default function Home() {
   const [featuredTab, setFeaturedTab] = useState('Best Seller')
-  const shownProducts = featuredTab === 'Prebuilt Terlaris'
-    ? prebuiltProducts.slice(0, 4)
-    : featuredTab === 'Komponen Populer'
-      ? componentProducts.slice(2, 6)
-      : componentProducts.slice(0, 4)
+  const [components, setComponents] = useState<MappedProduct[]>([])
+  const [prebuilts, setPrebuilts] = useState<MappedProduct[]>([])
+  const [loadingProducts, setLoadingProducts] = useState(true)
+  const [productError, setProductError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      setLoadingProducts(true)
+      setProductError('')
+      try {
+        const [prebuiltRes, ...componentResults] = await Promise.all([
+          productsApi.getAll({ type: 'prebuilt_pc', per_page: 4 }),
+          ...SPAREPART_ADMIN_CATEGORIES.map((category) =>
+            productsApi.getAll({ type: 'sparepart', category, per_page: 2 }),
+          ),
+        ])
+        if (cancelled) return
+        const groups = componentResults.map((result) =>
+          (result.data ?? []).map(mapProduct).filter((product) => product.type !== 'prebuilt_pc'),
+        )
+        const interleaved: MappedProduct[] = []
+        for (let index = 0; index < 2; index += 1) {
+          groups.forEach((group) => {
+            if (group[index]) interleaved.push(group[index])
+          })
+        }
+        setComponents(interleaved)
+        setPrebuilts((prebuiltRes.data ?? []).map(mapProduct).filter((product) => product.type === 'prebuilt_pc'))
+      } catch (err) {
+        if (!cancelled) setProductError(err instanceof Error ? err.message : 'Gagal memuat produk.')
+      } finally {
+        if (!cancelled) setLoadingProducts(false)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [])
+
+  const tabs = useMemo(
+    () => prebuilts.length > 0 ? ['Best Seller', 'Komponen Populer', 'Prebuilt Terlaris'] : ['Best Seller', 'Komponen Populer'],
+    [prebuilts.length],
+  )
+  const activeTab = tabs.includes(featuredTab) ? featuredTab : tabs[0]
+  const shownProducts = activeTab === 'Prebuilt Terlaris'
+    ? prebuilts.slice(0, 4)
+    : activeTab === 'Komponen Populer'
+      ? components.slice(4, 8)
+      : components.slice(0, 4)
 
   return (
     <>
@@ -48,9 +95,24 @@ export default function Home() {
 
       <section className="sf-promise-strip"><div className="sf-container sf-promise-grid">{promises.map((promise) => <div className="sf-promise" key={promise.title}><span className="sf-promise-icon"><StoreIcon name={promise.icon} /></span><span><strong>{promise.title}</strong><small>{promise.description}</small></span></div>)}</div></section>
 
-      <section className="sf-section sf-category-section"><div className="sf-container"><SectionHeading eyebrow="Eksplor Komponen" title="Kategori Komponen PC" align="center" /><div className="sf-category-grid">{categoryLinks.map((category) => <Link className="sf-category-tile" key={category.title} to={`/katalog?kategori=${encodeURIComponent(category.title)}`}><span><StoreIcon name={category.icon} /></span><strong>{category.title}</strong></Link>)}</div></div></section>
+      <section className="sf-section sf-category-section"><div className="sf-container"><SectionHeading eyebrow="Eksplor Komponen" title="Kategori Komponen PC" align="center" /><div className="sf-category-grid">{SPAREPART_CATEGORY_GROUPS.map((category) => <Link className="sf-category-tile" key={category.key} to={`/katalog?kategori=${encodeURIComponent(category.key)}`}><span><StoreIcon name={category.icon} /></span><strong>{category.tileLabel}</strong></Link>)}</div></div></section>
 
-      <section className="sf-section sf-featured-section"><div className="sf-container"><div className="sf-featured-heading"><SectionHeading eyebrow="Produk Unggulan" title="Temukan Komponen Terbaik" /><div className="sf-segmented" role="tablist" aria-label="Pilihan produk unggulan">{['Best Seller', 'Komponen Populer', 'Prebuilt Terlaris'].map((tab) => <button type="button" role="tab" aria-selected={featuredTab === tab} className={featuredTab === tab ? 'is-active' : ''} key={tab} onClick={() => setFeaturedTab(tab)}>{tab}</button>)}</div></div><div className="sf-product-grid">{shownProducts.map((product) => <ProductCard key={product.slug} product={product} kind={featuredTab === 'Prebuilt Terlaris' ? 'prebuilt' : 'component'} />)}</div><div className="sf-center-action"><Link className="sf-text-link" to={featuredTab === 'Prebuilt Terlaris' ? '/prebuilt-pc' : '/katalog'}>Jelajahi semua produk <StoreIcon name="arrow" /></Link></div></div></section>
+      <section className="sf-section sf-featured-section">
+        <div className="sf-container">
+          <div className="sf-featured-heading">
+            <SectionHeading eyebrow="Produk Unggulan" title="Temukan Komponen Terbaik" />
+            <div className="sf-segmented" role="tablist" aria-label="Pilihan produk unggulan">
+              {tabs.map((tab) => <button type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? 'is-active' : ''} key={tab} onClick={() => setFeaturedTab(tab)}>{tab}</button>)}
+            </div>
+          </div>
+          {loadingProducts && <ProductGridSkeleton count={4} />}
+          {!loadingProducts && productError && <div className="sf-empty-results"><StoreIcon name="search" /><h3>Gagal memuat produk</h3><p>{productError}</p></div>}
+          {!loadingProducts && !productError && (shownProducts.length > 0
+            ? <div className="sf-product-grid">{shownProducts.map((product) => <ProductCard key={product.id} product={product} kind={activeTab === 'Prebuilt Terlaris' ? 'prebuilt' : 'component'} />)}</div>
+            : <div className="sf-empty-results"><StoreIcon name="search" /><h3>Produk belum tersedia</h3><p>Katalog masih kosong. Silakan cek kembali nanti.</p></div>)}
+          <div className="sf-center-action"><Link className="sf-text-link" to={activeTab === 'Prebuilt Terlaris' ? '/prebuilt-pc' : '/katalog'}>Jelajahi semua produk <StoreIcon name="arrow" /></Link></div>
+        </div>
+      </section>
 
       <section className="sf-build-cta"><div className="sf-container sf-build-cta-inner"><div><span className="sf-eyebrow">Bebas Rakit PC</span><h2>Simulasi Rakit PC Impian Gratis</h2><p>Pastikan semua komponen kompatibel sebelum checkout. Rancang build terbaikmu dengan panduan teknisi RigCraft.</p></div><Link className="sf-button" to="/rakit-pc">Mulai Simulasi <StoreIcon name="arrow" /></Link></div></section>
 

@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { adminApi } from '../lib/api'
+import { PREBUILT_CATEGORIES, SPAREPART_ADMIN_CATEGORIES } from '../lib/categories'
+import { AdminProductsSkeleton } from '../components/Skeleton'
 import { formatRupiah } from '../storefront/data'
 import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
 
-const SPAREPART_CATEGORIES = ['CPU', 'Motherboard', 'RAM', 'GPU', 'SSD', 'PSU', 'Cooling', 'Casing']
-const PREBUILT_CATEGORIES = ['Gaming PC', 'Workstation', 'Office PC', 'Creator PC']
+const PAGE_SIZE = 12
 const STATUSES = ['Aktif', 'Draft', 'Nonaktif']
 
 interface AdminProduct {
@@ -17,8 +18,15 @@ interface AdminProduct {
   stock: number
   status: string
   image: string
+  gallery: string[]
   specs: Record<string, any>
   raw: any
+}
+
+function galleryList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String).map((item) => item.trim()).filter(Boolean)
+  if (typeof value === 'string') return value.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean)
+  return []
 }
 
 function toAdminProduct(p: any): AdminProduct {
@@ -32,14 +40,15 @@ function toAdminProduct(p: any): AdminProduct {
     stock: Number(p.stock ?? 0),
     status: String(p.status ?? 'Aktif'),
     image: String(p.image_url ?? p.image ?? ''),
+    gallery: galleryList(p.gallery_images ?? p.galleryImages),
     specs: p.specs && typeof p.specs === 'object' && !Array.isArray(p.specs) ? p.specs : {},
     raw: p,
   }
 }
 
 const emptyDraft = {
-  name: '', type: 'sparepart', category: 'CPU', brand: '', price: '', stock: '1',
-  status: 'Aktif', image: '', socket: '', ramType: '', powerWattage: '',
+  name: '', type: 'sparepart', category: SPAREPART_ADMIN_CATEGORIES[0], brand: '', price: '', stock: '1',
+  status: 'Aktif', image: '', gallery: '', socket: '', ramType: '', powerWattage: '',
 }
 
 const tabs = [
@@ -55,6 +64,7 @@ export default function Products() {
   const [notice, setNotice] = useState('')
   const [activeTab, setActiveTab] = useState('Semua')
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<AdminProduct | null>(null)
   const [draft, setDraft] = useState(emptyDraft)
@@ -99,6 +109,7 @@ export default function Products() {
       stock: String(product.stock),
       status: product.status,
       image: product.image,
+      gallery: product.gallery.join('\n'),
       socket: String(product.specs.socket ?? ''),
       ramType: String(product.specs.ramType ?? ''),
       powerWattage: product.specs.powerWattage ? String(product.specs.powerWattage) : '',
@@ -115,7 +126,7 @@ export default function Products() {
   }
 
   function changeType(type: string) {
-    setDraft({ ...draft, type, category: type === 'prebuilt_pc' ? PREBUILT_CATEGORIES[0] : SPAREPART_CATEGORIES[0] })
+    setDraft({ ...draft, type, category: type === 'prebuilt_pc' ? PREBUILT_CATEGORIES[0] : SPAREPART_ADMIN_CATEGORIES[0] })
   }
 
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
@@ -142,6 +153,7 @@ export default function Products() {
       specs,
     }
     if (draft.image.trim()) payload.image_url = draft.image.trim()
+    payload.gallery_images = galleryList(draft.gallery)
     // Pertahankan data tambahan yang tidak ada di form ini
     if (editing?.raw?.gameBenchmarks) payload.gameBenchmarks = editing.raw.gameBenchmarks
     if (editing?.raw?.upgradeOptions) payload.upgradeOptions = editing.raw.upgradeOptions
@@ -176,6 +188,13 @@ export default function Products() {
   const visibleProducts = items.filter(
     (product) => activeMatcher(product) && `${product.name} ${product.category} ${product.brand}`.toLowerCase().includes(query.trim().toLowerCase()),
   )
+  const totalPages = Math.max(1, Math.ceil(visibleProducts.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const pagedProducts = visibleProducts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1)
+    .filter((number) => totalPages <= 7 || number === 1 || number === totalPages || Math.abs(number - currentPage) <= 1)
+
+  useEffect(() => { setPage(1) }, [activeTab, query])
 
   return (
     <div className="page-stack">
@@ -199,7 +218,7 @@ export default function Products() {
             </label>
             <label>Kategori
               <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })}>
-                {(isPrebuilt ? PREBUILT_CATEGORIES : SPAREPART_CATEGORIES).map((category) => <option key={category}>{category}</option>)}
+                {(isPrebuilt ? PREBUILT_CATEGORIES : SPAREPART_ADMIN_CATEGORIES).map((category) => <option key={category}>{category}</option>)}
               </select>
             </label>
             <label>Brand<input required value={draft.brand} onChange={(event) => setDraft({ ...draft, brand: event.target.value })} placeholder="Contoh: AMD" /></label>
@@ -211,6 +230,7 @@ export default function Products() {
               </select>
             </label>
             <label>URL gambar<input type="url" value={draft.image} onChange={(event) => setDraft({ ...draft, image: event.target.value })} placeholder="https://..." /></label>
+            <label className="form-full">Galeri gambar (satu URL per baris)<textarea rows={3} value={draft.gallery} onChange={(event) => setDraft({ ...draft, gallery: event.target.value })} placeholder={'https://...\nhttps://...'} /></label>
             {needsSocket && <label>Socket<input value={draft.socket} onChange={(event) => setDraft({ ...draft, socket: event.target.value })} placeholder="Contoh: AM5 atau LGA1700" /></label>}
             {needsRamType && (
               <label>Tipe RAM
@@ -247,8 +267,8 @@ export default function Products() {
 
         {error && <div className="card"><p className="intro-copy">{error}</p><button className="btn btn-outline" type="button" onClick={() => load()}>Coba lagi</button></div>}
 
-        <div className="products-grid">
-          {visibleProducts.map((product, index) => (
+        {loading ? <AdminProductsSkeleton count={12} /> : <div className="products-grid">
+          {pagedProducts.map((product, index) => (
             <article className="product-card" key={product.id}>
               <div className={`product-card-image product-visual product-visual-${index % 4}`} style={{ position: 'relative', overflow: 'hidden' }}>
                 {product.image && <img src={product.image} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
@@ -269,9 +289,29 @@ export default function Products() {
               </div>
             </article>
           ))}
-        </div>
+        </div>}
 
         {!loading && !error && visibleProducts.length === 0 && <p className="intro-copy">Tidak ada produk yang cocok.</p>}
+
+        {!loading && !error && totalPages > 1 && (
+          <div className="pagination">
+            <span className="pagination-info">Menampilkan {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleProducts.length)} dari {visibleProducts.length} produk</span>
+            <div className="pagination-buttons">
+              <button className="pagination-btn" type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} aria-label="Halaman sebelumnya">‹</button>
+              {pageNumbers.map((number, index) => {
+                const previous = pageNumbers[index - 1]
+                const gap = previous !== undefined && number - previous > 1
+                return (
+                  <span key={number} style={{ display: 'contents' }}>
+                    {gap && <span className="pagination-info">…</span>}
+                    <button className={`pagination-btn ${number === currentPage ? 'active' : ''}`} type="button" aria-current={number === currentPage ? 'page' : undefined} onClick={() => setPage(number)}>{number}</button>
+                  </span>
+                )
+              })}
+              <button className="pagination-btn" type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} aria-label="Halaman berikutnya">›</button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   )

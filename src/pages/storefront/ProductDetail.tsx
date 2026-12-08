@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { productsApi, reviewsApi } from '../../lib/api'
 import { mapProduct, type MappedProduct } from '../../lib/productMapper'
+import { ProductDetailSkeleton } from '../../components/Skeleton'
 import { formatRupiah } from '../../storefront/data'
 import { useStoreCart } from '../../storefront/StorefrontLayout'
 import { ProductCard, SectionHeading, StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
@@ -11,6 +12,14 @@ const upgradeCopy: Record<string, { title: string; benefit: string }> = {
   'Upgrade Storage': { title: 'Tambah Penyimpanan', benefit: 'Simpan lebih banyak game, file, dan proyek tanpa cepat penuh.' },
   'Upgrade GPU': { title: 'Grafis Lebih Mulus', benefit: 'Nikmati game favorit dengan gambar lebih halus dan detail.' },
   'Upgrade Cooling': { title: 'Jaga PC Tetap Dingin', benefit: 'PC tetap adem dan nyaman saat dipakai lebih lama.' },
+}
+
+function imageList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String).map((item) => item.trim()).filter(Boolean)
+  if (typeof value === 'string') {
+    return value.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean)
+  }
+  return []
 }
 
 function specIcon(label: string) {
@@ -93,7 +102,7 @@ export default function ProductDetail() {
   }, [product])
 
   if (loading) {
-    return <div className="sf-container sf-not-found"><h1>Memuat produk...</h1><p>Server mungkin butuh beberapa detik jika baru bangun.</p></div>
+    return <ProductDetailSkeleton />
   }
 
   if (error || !product) {
@@ -122,7 +131,11 @@ export default function ProductDetail() {
   const benchmarks = product.benchmarks ?? []
 
   // Galeri memakai gambar milik produk saja (tidak memakai foto generik)
-  const extraImages: string[] = Array.isArray(product.raw?.images) ? product.raw.images.filter(Boolean).map(String) : []
+  const extraImages = [
+    ...imageList(product.raw?.gallery_images),
+    ...imageList(product.raw?.galleryImages),
+    ...imageList(product.raw?.images),
+  ]
   const gallery = Array.from(new Set([product.image, ...extraImages].filter(Boolean)))
 
   const ratings = reviews.map((review) => Number(review.rating)).filter((value) => value > 0)

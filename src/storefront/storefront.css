@@ -2099,6 +2099,63 @@
   white-space: nowrap;
 }
 
+.sf-builder-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.sf-builder-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sf-builder-qty button {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.sf-builder-qty button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sf-builder-qty button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.sf-builder-qty span {
+  min-width: 20px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.sf-builder-qty-stock {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 /* Part Trigger & Pick Panel */
 .sf-builder-part-wrap {
   display: grid;
@@ -3830,4 +3887,27 @@
 .storefront .sf-catalog-searchbar .sf-bigsearch-clear:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+.sf-not-found {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: clamp(64px, 10vw, 120px) var(--s3);
+  text-align: center;
+}
+
+.sf-not-found h1 {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 4vw, 42px);
+  line-height: 1.1;
+}
+
+.sf-not-found p {
+  max-width: 480px;
+  color: var(--text-muted);
+}
+
+.sf-not-found .sf-hero-actions {
+  justify-content: center;
 }

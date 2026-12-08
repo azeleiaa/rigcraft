@@ -2,10 +2,11 @@ interface HeaderProps {
   title: string
   subtitle: string
   searchPlaceholder?: string
+  demo?: boolean
   onMenuToggle?: () => void
 }
 
-export default function Header({ title, subtitle, searchPlaceholder = 'Cari transaksi, produk...', onMenuToggle }: HeaderProps) {
+export default function Header({ title, subtitle, searchPlaceholder = 'Cari transaksi, produk...', demo = false, onMenuToggle }: HeaderProps) {
   const currentMonth = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date())
 
   return (
@@ -14,7 +15,7 @@ export default function Header({ title, subtitle, searchPlaceholder = 'Cari tran
         <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
       </button>
       <div className="header-title">
-        <h1>{title}</h1>
+        <h1>{title}{demo && <span className="badge badge-warning header-demo-badge">Data contoh</span>}</h1>
         <p>{subtitle}</p>
       </div>
       <div className="header-actions">

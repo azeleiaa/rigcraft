@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import AdminLayout from './components/Layout/AdminLayout'
 import Dashboard from './pages/Dashboard'
 import Orders from './pages/Orders'
@@ -16,7 +17,8 @@ import Cart from './pages/storefront/Cart'
 import Checkout from './pages/storefront/Checkout'
 import Auth from './pages/storefront/Auth'
 import About from './pages/storefront/About'
-import { authApi } from './lib/api'
+import NotFound from './pages/storefront/NotFound'
+import { authApi, UNAUTHORIZED_EVENT } from './lib/api'
 import './styles/forms.css'
 
 function RequireAdminAuth() {
@@ -29,9 +31,28 @@ function RequireAdminAuth() {
   return <Outlet />
 }
 
+function SessionWatcher() {
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  useEffect(() => {
+    function handleUnauthorized() {
+      if (location.pathname === '/masuk' || location.pathname === '/daftar') return
+      const from = `${location.pathname}${location.search}`
+      navigate('/masuk', { state: { from }, replace: true })
+    }
+
+    window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
+  }, [location.pathname, location.search, navigate])
+
+  return null
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <SessionWatcher />
       <Routes>
         <Route element={<StorefrontLayout />}>
           <Route path="/" element={<Home />} />
@@ -45,6 +66,7 @@ function App() {
           <Route path="/masuk" element={<Auth />} />
           <Route path="/daftar" element={<Auth />} />
           <Route path="/tentang" element={<About />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
         <Route element={<RequireAdminAuth />}>
           <Route path="/admin" element={<Navigate to="/dashboard" replace />} />

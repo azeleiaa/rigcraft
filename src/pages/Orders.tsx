@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { adminApi } from '../lib/api'
 import { orderView, type OrderView } from '../lib/adminMapper'
 import { formatRupiah } from '../storefront/data'
+import { TableRowsSkeleton } from '../components/Skeleton'
 import { downloadCsv, Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
 
 const filters = ['Semua', 'Menunggu', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan']
@@ -87,7 +88,7 @@ export default function Orders() {
             <table className="data-table">
               <thead><tr><th>ID Pesanan</th><th>Pelanggan</th><th>Produk</th><th>Tanggal</th><th>Total</th><th>Status</th><th>Ubah status</th></tr></thead>
               <tbody>
-                {visibleOrders.length ? visibleOrders.map((order) => (
+                {loading ? <TableRowsSkeleton columns={7} rows={5} /> : visibleOrders.length ? visibleOrders.map((order) => (
                   <tr key={order.id || order.number}>
                     <td><span className="order-id">{order.number}</span></td>
                     <td><span className="cell-primary">{order.customer}</span></td>
@@ -108,7 +109,7 @@ export default function Orders() {
                       </select>
                     </td>
                   </tr>
-                )) : <tr><td className="empty-state" colSpan={7}>{loading ? 'Memuat...' : 'Tidak ada pesanan yang cocok dengan pencarian ini.'}</td></tr>}
+                )) : <tr><td className="empty-state" colSpan={7}>Tidak ada pesanan yang cocok dengan pencarian ini.</td></tr>}
               </tbody>
             </table>
           </div>

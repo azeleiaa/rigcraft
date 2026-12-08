@@ -1,3 +1,13 @@
+export function parseNumber(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return parseNumber(record.value ?? record.total ?? record.amount ?? record.count)
+  }
+  const digits = String(value ?? '').replace(/[^\d-]/g, '')
+  return digits ? Number(digits) || 0 : 0
+}
+
 export function formatDate(value: unknown): string {
   if (!value) return '-'
   const date = new Date(String(value))
@@ -22,20 +32,22 @@ export function orderView(o: any): OrderView {
   const names = items
     .map((item) => String(item?.name ?? item?.productName ?? item?.product?.name ?? ''))
     .filter(Boolean)
+  const directProduct = typeof o.product === 'string' ? o.product : ''
   const product =
     names.length === 0
-      ? items.length ? `${items.length} item` : '-'
+      ? directProduct || (items.length ? `${items.length} item` : '-')
       : names.length === 1
         ? names[0]
         : `${names[0]} +${names.length - 1} lainnya`
+  const directCustomer = typeof o.customer === 'string' ? o.customer : ''
 
   return {
     id,
     number: String(o.orderNumber ?? o.order_number ?? id),
-    customer: String(o.customerName ?? o.customer_name ?? o.user?.name ?? o.customer?.name ?? '-'),
+    customer: String(o.customerName ?? o.customer_name ?? o.user?.name ?? o.customer?.name ?? (directCustomer || '-')),
     product,
     date: formatDate(o.created_at ?? o.createdAt ?? o.date),
-    total: Number(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
+    total: parseNumber(o.totalAmount ?? o.total_amount ?? o.total ?? o.totalPrice),
     status: String(o.status ?? '-'),
   }
 }

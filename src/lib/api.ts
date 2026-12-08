@@ -4,9 +4,72 @@
 // ============================================================
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
+const TOKEN_KEY = 'rigcraft_token'
+const USER_KEY = 'rigcraft_user'
+const AUTH_FLAG_KEY = 'rigcraft-auth'
+
+export const UNAUTHORIZED_EVENT = 'rigcraft:unauthorized'
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // Storage can be unavailable in restricted browser modes.
+  }
+}
+
+function removeStorage(key: string) {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+export function clearSession() {
+  removeStorage(TOKEN_KEY)
+  removeStorage(USER_KEY)
+  removeStorage(AUTH_FLAG_KEY)
+}
+
+function decodeTokenPayload(token: string): Record<string, any> | null {
+  try {
+    const part = token.split('.')[1]
+    if (!part) return null
+    const normalized = part.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized.padEnd(normalized.length + (4 - (normalized.length % 4)) % 4, '=')
+    return JSON.parse(atob(padded))
+  } catch {
+    return null
+  }
+}
+
+function isTokenExpired(token: string) {
+  const payload = decodeTokenPayload(token)
+  if (!payload || typeof payload.exp !== 'number') return false
+  return payload.exp * 1000 <= Date.now()
+}
 
 function getAuthHeader(): Record<string, string> {
-  const token = localStorage.getItem('rigcraft_token')
+  const token = authApi.getToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
@@ -23,7 +86,14 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    throw new Error(data.message || `Request failed with status ${response.status}`)
+    if (response.status === 401) {
+      const isAuthCall = endpoint.startsWith('/auth/login') || endpoint.startsWith('/auth/register') || endpoint.startsWith('/auth/logout')
+      if (!isAuthCall) {
+        clearSession()
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+      }
+    }
+    throw new ApiError(data.message || `Request failed with status ${response.status}`, response.status)
   }
 
   return data
@@ -39,8 +109,8 @@ export const authApi = {
       body: JSON.stringify({ name, email, password }),
     })
     if (res.data?.token) {
-      localStorage.setItem('rigcraft_token', res.data.token)
-      localStorage.setItem('rigcraft_user', JSON.stringify(res.data.user))
+      writeStorage(TOKEN_KEY, res.data.token)
+      writeStorage(USER_KEY, JSON.stringify(res.data.user))
     }
     return res.data
   },
@@ -51,8 +121,8 @@ export const authApi = {
       body: JSON.stringify({ email, password }),
     })
     if (res.data?.token) {
-      localStorage.setItem('rigcraft_token', res.data.token)
-      localStorage.setItem('rigcraft_user', JSON.stringify(res.data.user))
+      writeStorage(TOKEN_KEY, res.data.token)
+      writeStorage(USER_KEY, JSON.stringify(res.data.user))
     }
     return res.data
   },
@@ -63,39 +133,60 @@ export const authApi = {
 
   logout() {
     request('/auth/logout', { method: 'POST' }).catch(() => {})
-    localStorage.removeItem('rigcraft_token')
-    localStorage.removeItem('rigcraft_user')
+    clearSession()
   },
 
   getToken(): string | null {
-    return localStorage.getItem('rigcraft_token')
+    const token = readStorage(TOKEN_KEY)
+    if (!token) return null
+    if (isTokenExpired(token)) {
+      clearSession()
+      return null
+    }
+    return token
   },
 
   getUser(): any | null {
-    const raw = localStorage.getItem('rigcraft_user')
-    return raw ? JSON.parse(raw) : null
+    const raw = readStorage(USER_KEY)
+    if (!raw) return null
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' ? parsed : null
+    } catch {
+      removeStorage(USER_KEY)
+      return null
+    }
   },
 }
 
 // -------------------------------------------------------------
 // Products Catalog & Details (FR-002, FR-003, FR-005)
 // -------------------------------------------------------------
+export interface ProductQuery {
+  q?: string
+  search?: string
+  category?: string
+  type?: string
+  brand?: string
+  min_price?: number
+  max_price?: number
+  socket?: string
+  ramType?: string
+  sort?: string
+  page?: number
+  per_page?: number
+  limit?: number
+}
+
+export interface ProductListMeta {
+  total: number
+  page: number
+  per_page: number
+  total_pages: number
+}
+
 export const productsApi = {
-  async getAll(params: {
-    q?: string
-    search?: string
-    category?: string
-    type?: string
-    brand?: string
-    min_price?: number
-    max_price?: number
-    socket?: string
-    ramType?: string
-    sort?: string
-    page?: number
-    per_page?: number
-    limit?: number
-  } = {}) {
+  async getAll(params: ProductQuery = {}) {
     const query = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== '') query.append(k, String(v))
@@ -105,8 +196,48 @@ export const productsApi = {
       success: boolean
       count: number
       data: any[]
-      meta?: { total: number; page: number; per_page: number; total_pages: number }
+      meta?: ProductListMeta
     }>(`/products${qs}`)
+  },
+
+  async getAllProducts(params: Omit<ProductQuery, 'page' | 'per_page' | 'limit'> = {}) {
+    const perPage = 100
+    const sort = params.sort || 'price_asc'
+    const collected: any[] = []
+    const query = { ...params, sort, per_page: perPage }
+
+    const first = await productsApi.getAll({ ...query, page: 1 })
+    collected.push(...(Array.isArray(first.data) ? first.data : []))
+
+    if (first.meta && Number.isFinite(Number(first.meta.total_pages))) {
+      const totalPages = Math.min(100, Math.max(0, Number(first.meta.total_pages)))
+      if (totalPages > 1) {
+        const rest = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, index) =>
+            productsApi.getAll({ ...query, page: index + 2 }),
+          ),
+        )
+        rest.forEach((res) => collected.push(...(Array.isArray(res.data) ? res.data : [])))
+      }
+    } else if (collected.length >= perPage) {
+      let page = 2
+      while (page <= 100) {
+        const res = await productsApi.getAll({ ...query, page })
+        const batch = Array.isArray(res.data) ? res.data : []
+        collected.push(...batch)
+        if (batch.length < perPage) break
+        page += 1
+      }
+    }
+
+    const seen = new Set<string>()
+    return collected.filter((item) => {
+      const id = String(item?._id ?? item?.id ?? '')
+      if (!id) return true
+      if (seen.has(id)) return false
+      seen.add(id)
+      return true
+    })
   },
 
   async getById(id: string) {

@@ -3,17 +3,28 @@ import { Link } from 'react-router-dom'
 import { adminApi } from '../lib/api'
 import { orderView, type OrderView } from '../lib/adminMapper'
 import { formatRupiah } from '../storefront/data'
+import { Skeleton, TableRowsSkeleton } from '../components/Skeleton'
 import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
 
 const icons = ['wallet', 'cart', 'package', 'users'] as const
 
-function statValue(stat: any) {
-  const value = stat?.value
-  if (typeof value === 'number') {
-    const label = String(stat.label ?? stat.title ?? stat.name ?? '').toLowerCase()
-    return /pendapatan|revenue|penjualan|omzet/.test(label) ? formatRupiah(value) : value.toLocaleString('id-ID')
+function parseNumber(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return parseNumber(record.value ?? record.total ?? record.count ?? record.amount)
   }
-  return String(value ?? '-')
+  const digits = String(value ?? '').replace(/[^\d-]/g, '')
+  return digits ? Number(digits) || 0 : 0
+}
+
+function statValue(stat: any) {
+  const label = String(stat.label ?? stat.title ?? stat.name ?? '').toLowerCase()
+  const numeric = parseNumber(stat?.raw ?? stat?.value ?? stat?.total ?? stat?.count)
+  if (numeric) {
+    return /pendapatan|revenue|penjualan|omzet/.test(label) ? formatRupiah(numeric) : numeric.toLocaleString('id-ID')
+  }
+  return String(stat?.value ?? stat?.raw ?? '-')
 }
 
 function shortDay(raw: unknown) {
@@ -33,7 +44,8 @@ function shortMoney(value: number) {
 export default function Dashboard() {
   const [stats, setStats] = useState<any[]>([])
   const [chart, setChart] = useState<{ label: string; value: number }[]>([])
-  const [distribution, setDistribution] = useState<{ label: string; value: number }[]>([])
+  const [distribution, setDistribution] = useState<{ label: string; value: number; percentage: number }[]>([])
+
   const [recent, setRecent] = useState<OrderView[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -44,7 +56,6 @@ export default function Dashboard() {
     try {
       const res: any = await adminApi.getStats()
       const d = res?.data ?? res
-      console.log('ADMIN STATS:', d)
 
       setStats(Array.isArray(d?.stats) ? d.stats : [])
 
@@ -52,7 +63,7 @@ export default function Dashboard() {
       setChart(
         sales.map((item: any) => ({
           label: shortDay(item.label ?? item.day ?? item.date ?? item.name),
-          value: Number(item.value ?? item.total ?? item.revenue ?? item.sales ?? item.amount ?? 0),
+          value: parseNumber(item.value ?? item.total ?? item.revenue ?? item.sales ?? item.amount),
         })),
       )
 
@@ -65,7 +76,8 @@ export default function Dashboard() {
       setDistribution(
         distEntries.map((item: any) => ({
           label: String(item.category ?? item.name ?? item.label ?? '-'),
-          value: Number(item.count ?? item.value ?? item.total ?? 0),
+          value: parseNumber(item.count ?? item.value ?? item.total),
+          percentage: item.percentage === undefined || item.percentage === null ? -1 : parseNumber(item.percentage),
         })),
       )
 
@@ -84,7 +96,44 @@ export default function Dashboard() {
   const highestDist = Math.max(1, ...distribution.map((row) => row.value))
   const monthLabel = new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }).toUpperCase()
 
-  if (loading) return <div className="page-stack"><section className="card"><p className="intro-copy">Memuat data dashboard...</p></section></div>
+  if (loading) {
+    return (
+      <div className="page-stack" aria-busy="true" aria-label="Memuat data dashboard">
+        <div className="dashboard-intro">
+          <div style={{ display: 'grid', gap: 8, width: '100%' }}>
+            <Skeleton className="skeleton-line is-short" />
+            <Skeleton className="skeleton-line is-medium" />
+          </div>
+          <Skeleton style={{ width: 118, height: 36 }} />
+        </div>
+        <section className="stats-grid">
+          {Array.from({ length: 4 }, (_, index) => (
+            <article className="stat-card" key={index}>
+              <Skeleton className="skeleton-line is-short" />
+              <Skeleton className="skeleton-line" style={{ width: '55%', height: 28, marginTop: 14 }} />
+              <Skeleton className="skeleton-line is-medium" style={{ marginTop: 10 }} />
+            </article>
+          ))}
+        </section>
+        <div className="content-grid">
+          <section className="card" style={{ display: 'grid', gap: 16 }}>
+            <Skeleton className="skeleton-line is-medium" />
+            <Skeleton style={{ height: 190 }} />
+          </section>
+          <section className="card" style={{ display: 'grid', gap: 14 }}>
+            <Skeleton className="skeleton-line is-medium" />
+            {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="skeleton-line" style={{ height: 16 }} />)}
+          </section>
+        </div>
+        <section className="card">
+          <Skeleton className="skeleton-line is-medium" style={{ marginBottom: 16 }} />
+          <div className="table-scroll">
+            <table className="data-table"><tbody><TableRowsSkeleton columns={6} rows={5} /></tbody></table>
+          </div>
+        </section>
+      </div>
+    )
+  }
 
   if (error) {
     return (
@@ -149,8 +198,8 @@ export default function Dashboard() {
             <div className="progress-list">
               {distribution.map((row, index) => (
                 <div className="progress-item" key={row.label}>
-                  <div className="progress-item-header"><span className="progress-item-rank">{String(index + 1).padStart(2, '0')}</span><span className="progress-item-label">{row.label}</span><span className="progress-item-value">{row.value}</span></div>
-                  <div className="progress-bar"><div className="progress-bar-fill" style={{ width: `${(row.value / highestDist) * 100}%` }} /></div>
+                  <div className="progress-item-header"><span className="progress-item-rank">{String(index + 1).padStart(2, '0')}</span><span className="progress-item-label">{row.label}</span><span className="progress-item-value">{row.percentage >= 0 ? `${Math.round(row.percentage)}%` : row.value.toLocaleString('id-ID')}</span></div>
+                  <div className="progress-bar"><div className="progress-bar-fill" style={{ width: `${row.percentage >= 0 ? Math.min(100, row.percentage) : (row.value / highestDist) * 100}%` }} /></div>
                 </div>
               ))}
             </div>

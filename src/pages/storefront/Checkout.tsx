@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { authApi, ordersApi } from '../../lib/api'
+import { parseNumber } from '../../lib/adminMapper'
 import { formatRupiah } from '../../storefront/data'
 import { isOrderable, useStoreCart } from '../../storefront/StorefrontLayout'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
@@ -33,7 +34,7 @@ export default function Checkout() {
   const blocked = items.filter((item) => !isOrderable(item.product))
   const discount = voucher?.discount ?? 0
   const shippingCost = subtotal >= 1500000 ? 0 : shippingOptions[shippingIndex].price
-  const total = subtotal + shippingCost - discount
+  const total = subtotal - discount
 
   async function applyCoupon() {
     const code = couponInput.trim()
@@ -86,7 +87,7 @@ export default function Checkout() {
       const data: any = res.data ?? {}
       setDone({
         orderNumber: String(data.orderNumber ?? data.order_number ?? (res as any).orderNumber ?? ''),
-        total: Number(data.totalAmount ?? data.total_amount ?? 0),
+        total: parseNumber(data.totalAmount ?? data.total_amount ?? data.total),
       })
       clearCart()
     } catch (err) {
@@ -208,7 +209,8 @@ export default function Checkout() {
               ))}
             </div>
             <p><span>Subtotal Produk</span><strong>{formatRupiah(subtotal)}</strong></p>
-            <p><span>Ongkos Kirim ({shippingOptions[shippingIndex].name.split(' ')[0]})</span><strong>{shippingCost === 0 ? 'GRATIS' : formatRupiah(shippingCost)}</strong></p>
+            <p><span>Estimasi Ongkir ({shippingOptions[shippingIndex].name.split(' ')[0]})*</span><strong>{shippingCost === 0 ? 'GRATIS' : formatRupiah(shippingCost)}</strong></p>
+            <small className="sf-secure-note">*Ongkir final dikonfirmasi admin dan tidak termasuk total pembayaran.</small>
             <div className="sf-summary-divider" />
             <label className="sf-coupon-label" htmlFor="checkout-coupon">Kode Voucher / Promo</label>
             <div className="sf-coupon">

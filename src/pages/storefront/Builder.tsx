@@ -1,21 +1,23 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { builderApi, productsApi, type BuilderResult } from '../../lib/api'
+import { resolveCategoryKey } from '../../lib/categories'
 import { mapProduct, type MappedProduct } from '../../lib/productMapper'
 import { formatRupiah } from '../../storefront/data'
 import { useStoreCart } from '../../storefront/StorefrontLayout'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
+import { BuilderSkeleton } from '../../components/Skeleton'
 
-// keys = kata kunci yang dicocokkan ke category dari backend
+// categoryKey = kunci kategori terpusat dari src/lib/categories.ts
 const slots = [
-  { id: 'motherboard', label: 'Motherboard', keys: ['motherboard', 'mobo'] },
-  { id: 'processor', label: 'Processor (CPU)', keys: ['cpu', 'processor'] },
-  { id: 'ram', label: 'RAM (Memory)', keys: ['ram', 'memory'] },
-  { id: 'gpu', label: 'Kartu Grafis (VGA)', keys: ['gpu', 'vga'] },
-  { id: 'storage', label: 'Penyimpanan (SSD/HDD)', keys: ['ssd', 'hdd', 'storage'] },
-  { id: 'psu', label: 'Power Supply (PSU)', keys: ['psu', 'power'] },
-  { id: 'cooling', label: 'Pendingin (Cooler)', keys: ['cooling', 'cooler'] },
-  { id: 'case', label: 'Casing', keys: ['casing', 'case'] },
+  { id: 'motherboard', label: 'Motherboard', categoryKey: 'motherboard' },
+  { id: 'processor', label: 'Processor (CPU)', categoryKey: 'cpu' },
+  { id: 'ram', label: 'RAM (Memory)', categoryKey: 'ram' },
+  { id: 'gpu', label: 'Kartu Grafis (VGA)', categoryKey: 'gpu' },
+  { id: 'storage', label: 'Penyimpanan (SSD/HDD)', categoryKey: 'storage' },
+  { id: 'psu', label: 'Power Supply (PSU)', categoryKey: 'psu' },
+  { id: 'cooling', label: 'Pendingin (Cooler)', categoryKey: 'cooling' },
+  { id: 'case', label: 'Casing', categoryKey: 'casing' },
 ]
 
 // Komponen yang dikirim ke /builder/validate
@@ -70,6 +72,7 @@ export default function Builder() {
   const [validationError, setValidationError] = useState('')
   const [added, setAdded] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [coolingQty, setCoolingQty] = useState(1)
   const { addToCart } = useStoreCart()
   const navigate = useNavigate()
 
@@ -80,9 +83,9 @@ export default function Builder() {
       setLoading(true)
       setLoadError('')
       try {
-        const res = await productsApi.getAll({ type: 'sparepart', per_page: 100 })
+        const list = await productsApi.getAllProducts({ type: 'sparepart' })
         if (cancelled) return
-        setProducts((res.data ?? []).map(mapProduct).filter((item) => item.type !== 'prebuilt_pc'))
+        setProducts(list.map(mapProduct).filter((item) => item.type !== 'prebuilt_pc'))
       } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Gagal memuat komponen.')
       } finally {
@@ -116,8 +119,8 @@ export default function Builder() {
     const map: Record<string, MappedProduct[]> = {}
     for (const slot of slots) map[slot.id] = []
     for (const product of products) {
-      const category = product.category.toLowerCase()
-      const slot = slots.find((s) => s.keys.some((key) => category.includes(key)))
+      const categoryKey = resolveCategoryKey(product.category)
+      const slot = slots.find((s) => s.categoryKey === categoryKey)
       if (slot) map[slot.id].push(product)
     }
     for (const slot of slots) map[slot.id].sort((a, b) => a.price - b.price)
@@ -133,7 +136,12 @@ export default function Builder() {
   const unavailableSlots = slots.filter((slot) => (optionsBySlot[slot.id] ?? []).length === 0)
   const requiredCount = availableSlots.length
   const selectedCount = availableSlots.filter((slot) => picked[slot.id]).length
-  const total = slots.reduce((sum, slot) => sum + (picked[slot.id]?.price ?? 0), 0)
+  const maxCoolingQty = Math.max(1, Math.min(99, Number(picked.cooling?.stock ?? 1)))
+  const effectiveCoolingQty = Math.min(coolingQty, maxCoolingQty)
+  const total = slots.reduce((sum, slot) => {
+    const quantity = slot.id === 'cooling' ? effectiveCoolingQty : 1
+    return sum + (picked[slot.id]?.price ?? 0) * quantity
+  }, 0)
 
   // Pilihan yang dikirim ke server untuk divalidasi
   const coreSelection: Record<string, string> = {}
@@ -198,6 +206,7 @@ export default function Builder() {
 
   function choose(slotId: string, productId: string | null) {
     setSelected((current) => ({ ...current, [slotId]: productId }))
+    if (slotId === 'cooling') setCoolingQty(1)
     setAdded(false)
     setOpenId(null)
   }
@@ -206,7 +215,7 @@ export default function Builder() {
   function addBuild() {
     slots.forEach((slot) => {
       const product = picked[slot.id]
-      if (product) addToCart(product, 1)
+      if (product) addToCart(product, slot.id === 'cooling' ? effectiveCoolingQty : 1)
     })
     setAdded(true)
     window.setTimeout(() => navigate('/keranjang'), 500)
@@ -252,7 +261,7 @@ export default function Builder() {
 
       <div className="sf-builder-content">
         <div className="sf-builder-parts">
-          {loading && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Memuat komponen...</h2><p>Server mungkin butuh beberapa detik jika baru bangun.</p></div>}
+          {loading && <BuilderSkeleton />}
           {!loading && loadError && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Gagal memuat komponen</h2><p>{loadError}</p></div>}
 
           {!loading && !loadError && slots.map((slot, index) => {
@@ -272,9 +281,24 @@ export default function Builder() {
                     <small>{slot.label.toUpperCase()}</small>
                     <strong>{option?.name ?? (unavailable ? 'Belum tersedia di katalog' : 'Belum dipilih')}</strong>
                     <span>{option ? specLine(option) : unavailable ? 'Produk belum ditambahkan di backend' : 'Pilih komponen yang kompatibel'}</span>
+                    {slot.id === 'cooling' && option && (
+                      <div className="sf-builder-qty-row">
+                        <div className="sf-builder-qty" aria-label="Jumlah pendingin">
+                          <button type="button" aria-label="Kurangi jumlah pendingin" disabled={effectiveCoolingQty <= 1} onClick={() => setCoolingQty((quantity) => Math.max(1, Math.min(quantity, maxCoolingQty) - 1))}>−</button>
+                          <span>{effectiveCoolingQty}</span>
+                          <button type="button" aria-label="Tambah jumlah pendingin" disabled={effectiveCoolingQty >= maxCoolingQty} onClick={() => setCoolingQty((quantity) => Math.min(maxCoolingQty, Math.min(quantity, maxCoolingQty) + 1))}>+</button>
+                        </div>
+                        <small className="sf-builder-qty-stock">Stok {option.stock}</small>
+                      </div>
+                    )}
                   </div>
                   <div className="sf-builder-part-price">
-                    {option ? <><small>Harga</small><strong>{formatRupiah(option.price)}</strong></> : null}
+                    {option ? (
+                      <>
+                        <small>{slot.id === 'cooling' && effectiveCoolingQty > 1 ? `Harga × ${effectiveCoolingQty}` : 'Harga'}</small>
+                        <strong>{formatRupiah(option.price * (slot.id === 'cooling' ? effectiveCoolingQty : 1))}</strong>
+                      </>
+                    ) : null}
                   </div>
                   <button
                     type="button"
