@@ -1,77 +1,77 @@
+
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { authApi, ordersApi } from '../../lib/api'
-import { parseNumber } from '../../lib/adminMapper'
 import { formatRupiah } from '../../storefront/data'
 import { isOrderable, useStoreCart } from '../../storefront/StorefrontLayout'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
 
 const shippingOptions = [
-  { name: 'JNE Reguler (3–5 Hari Kerja)', detail: 'Pengiriman standar dengan asuransi kehilangan komponen penuh.', price: 25000 },
-  { name: 'SiCepat Express (1–2 Hari Kerja)', detail: 'Prioritas kirim aman sampai ke seluruh Jabodetabek.', price: 35000 },
-  { name: 'GoSend Same Day (Hari Ini)', detail: 'Instan untuk khusus Jakarta dan sekitarnya (maks. 40km dari HQ).', price: 50000 },
+  {
+    name: 'JNE Reguler (3–5 Hari Kerja)',
+    detail: 'Pengiriman standar dengan asuransi kehilangan komponen penuh.',
+    price: 25000,
+  },
+  {
+    name: 'SiCepat Express (1–2 Hari Kerja)',
+    detail: 'Prioritas kirim aman sampai ke seluruh Jabodetabek.',
+    price: 35000,
+  },
+  {
+    name: 'GoSend Same Day (Hari Ini)',
+    detail: 'Instan untuk khusus Jakarta dan sekitarnya (maks. 40km dari HQ).',
+    price: 50000,
+  },
 ]
-
-// Pilihan di UI lama dipetakan ke popup Midtrans Snap (QRIS/VA/e-wallet/kartu).
-// Nama lama dipertahankan sebagai label agar tidak membingungkan pengguna.
-const payments = [
-  { name: 'Transfer Bank (Verifikasi Otomatis)', detail: 'BCA, Mandiri, BNI Virtual Account', mark: 'VIRTUAL ACCOUNT' },
-  { name: 'E-Wallet & QRIS', detail: 'GoPay, ShopeePay, OVO, Dana', mark: 'QRIS / INSTAN' },
-  { name: 'Kartu Kredit / Debit Online', detail: 'Visa, Mastercard, JCB', mark: 'CC SECURE' },
-]
-
-// Midtrans Snap (popup bayar QRIS/VA/e-wallet). Client key publik, aman di frontend.
-const MIDTRANS_CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || ''
-const MIDTRANS_IS_PRODUCTION = String(import.meta.env.VITE_MIDTRANS_IS_PRODUCTION ?? 'false').toLowerCase() === 'true'
-
-function loadSnapScript(): Promise<void> {
-  if (typeof window !== 'undefined' && (window as any).snap) return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = MIDTRANS_IS_PRODUCTION
-      ? 'https://app.midtrans.com/snap/snap.js'
-      : 'https://app.sandbox.midtrans.com/snap/snap.js'
-    script.setAttribute('data-client-key', MIDTRANS_CLIENT_KEY)
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Gagal memuat Midtrans Snap.'))
-    document.body.appendChild(script)
-  })
-}
 
 export default function Checkout() {
-  const { items, subtotal, voucher, clearCart, removeFromCart, applyVoucher, removeVoucher } = useStoreCart()
+  const {
+    items,
+    subtotal,
+    voucher,
+    clearCart,
+    removeFromCart,
+    applyVoucher,
+    removeVoucher,
+  } = useStoreCart()
+
   const [shippingIndex, setShippingIndex] = useState(0)
-  const [paymentIndex, setPaymentIndex] = useState(0)
-  void paymentIndex
   const [couponInput, setCouponInput] = useState('')
   const [couponMessage, setCouponMessage] = useState('')
   const [applying, setApplying] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
- const [done, setDone] = useState<{
-  orderNumber: string
-  total: number
-  snapToken?: string
-} | null>(null)
+
+  const [done, setDone] = useState<{
+    orderNumber: string
+    total: number
+  } | null>(null)
 
   const token = authApi.getToken()
   const user: any = authApi.getUser()
+
   const blocked = items.filter((item) => !isOrderable(item.product))
   const discount = voucher?.discount ?? 0
-  const shippingCost = subtotal >= 1500000 ? 0 : shippingOptions[shippingIndex].price
+  const shippingCost =
+    subtotal >= 1500000 ? 0 : shippingOptions[shippingIndex].price
   const total = subtotal - discount
 
   async function applyCoupon() {
     const code = couponInput.trim()
+
     if (!code) {
       setCouponMessage('Masukkan kode promo dulu.')
       return
     }
+
     setApplying(true)
+
     try {
       setCouponMessage(await applyVoucher(code))
     } catch (err) {
-      setCouponMessage(err instanceof Error ? err.message : 'Kode promo tidak valid.')
+      setCouponMessage(
+        err instanceof Error ? err.message : 'Kode promo tidak valid.',
+      )
     } finally {
       setApplying(false)
     }
@@ -82,42 +82,68 @@ export default function Checkout() {
     setError('')
 
     if (!token) {
-      setError('Silakan masuk dulu sebelum membayar.')
+      setError('Silakan masuk dulu sebelum membuat pesanan.')
       return
     }
+
     if (blocked.length > 0) {
-      setError('Hapus item yang belum bisa diproses dari keranjang terlebih dahulu.')
+      setError(
+        'Hapus item yang belum bisa diproses dari keranjang terlebih dahulu.',
+      )
       return
     }
 
     const form = new FormData(event.currentTarget)
+
     const fullName = String(form.get('fullName') ?? '').trim()
     const phone = String(form.get('phone') ?? '').trim()
     const street = String(form.get('address') ?? '').trim()
     const province = String(form.get('province') ?? '')
     const city = String(form.get('city') ?? '')
     const postal = String(form.get('postal') ?? '').trim()
+
     const address = `${fullName} (${phone}) — ${street}, ${city}, ${province} ${postal}`
 
     setSubmitting(true)
+
     try {
-      // 1. Buat order di backend (status Menunggu Pembayaran)
       const res = await ordersApi.checkout({
-        items: items.map(({ product, quantity }) => ({ productId: product.slug, quantity })),
-        shippingDetails: { courier: shippingOptions[shippingIndex].name, address },
+        items: items.map(({ product, quantity }) => ({
+          productId: product.slug,
+          quantity,
+        })),
+        shippingDetails: {
+          courier: shippingOptions[shippingIndex].name,
+          address,
+        },
+
+        // Nilai ini dipertahankan agar kompatibel dengan backend saat ini.
         paymentMethod: 'Midtrans Snap',
+
         voucherCode: voucher?.code,
         customerName: fullName,
         customerEmail: user?.email,
       })
+
       const data: any = res.data ?? {}
+
       setDone({
-        orderNumber: String(data.orderNumber ?? data.order_number ?? (res as any).orderNumber ?? ''),
+        orderNumber: String(
+          data.orderNumber ??
+            data.order_number ??
+            (res as any).orderNumber ??
+            '',
+        ),
         total: Number(data.totalAmount ?? data.total_amount ?? 0),
       })
+
       clearCart()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Pesanan gagal diproses. Coba lagi.')
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Pesanan gagal diproses. Coba lagi.',
+      )
     } finally {
       setSubmitting(false)
     }
@@ -126,135 +152,341 @@ export default function Checkout() {
   if (done) {
     return (
       <div className="sf-container sf-checkout-complete">
-        <span className="sf-complete-icon"><StoreIcon name="check" /></span>
+        <span className="sf-complete-icon">
+          <StoreIcon name="check" />
+        </span>
+
         <span className="sf-eyebrow">PESANAN DITERIMA</span>
+
         <h1>Terima kasih sudah memilih RigCraft.</h1>
-        {done.orderNumber && <p>Nomor pesanan kamu: <strong>{done.orderNumber}</strong></p>}
-        {done.total > 0 && <p>Total tercatat: <strong>{formatRupiah(done.total)}</strong></p>}
-        {done.snapToken
-          ? <p>Status pembayaran mengikuti hasil popup Midtrans. Cek status terbaru di <Link to="/pesanan-saya"><strong>Pesanan Saya</strong></Link>.</p>
-          : <p>Tim kami akan menghubungimu untuk detail pembayaran dan pengiriman.</p>}
-        <Link className="sf-button" to="/">Kembali ke beranda</Link>
+
+        {done.orderNumber && (
+          <p>
+            Nomor pesanan kamu: <strong>{done.orderNumber}</strong>
+          </p>
+        )}
+
+        {done.total > 0 && (
+          <p>
+            Total tercatat: <strong>{formatRupiah(done.total)}</strong>
+          </p>
+        )}
+
+        <p>
+          Tim kami akan menghubungimu untuk detail pembayaran dan pengiriman.
+          Kamu juga dapat memeriksa pesanan melalui halaman Pesanan Saya.
+        </p>
+
+        <Link className="sf-button" to="/">
+          Kembali ke beranda
+        </Link>
       </div>
     )
   }
 
   return (
     <div className="sf-container sf-flow-page">
-      <StoreBreadcrumb items={[{ label: 'Beranda', to: '/' }, { label: 'Keranjang', to: '/keranjang' }, { label: 'Pembayaran' }]} />
+      <StoreBreadcrumb
+        items={[
+          { label: 'Beranda', to: '/' },
+          { label: 'Keranjang', to: '/keranjang' },
+          { label: 'Pembayaran' },
+        ]}
+      />
+
       <div className="sf-flow-heading">
-        <div><span className="sf-eyebrow">LANGKAH 02 DARI 03</span><h1>Pembayaran</h1></div>
+        <div>
+          <span className="sf-eyebrow">LANGKAH 02 DARI 03</span>
+          <h1>Checkout Pesanan</h1>
+        </div>
+
         <div className="sf-checkout-progress">
-          <span className="is-done"><i>✓</i> Keranjang Belanja</span><b />
-          <span className="is-current"><i>2</i> Proses Pembayaran</span><b />
-          <span><i>3</i> Konfirmasi Pesanan</span>
+          <span className="is-done">
+            <i>✓</i> Keranjang Belanja
+          </span>
+          <b />
+          <span className="is-current">
+            <i>2</i> Proses Pesanan
+          </span>
+          <b />
+          <span>
+            <i>3</i> Konfirmasi Pesanan
+          </span>
         </div>
       </div>
 
       {items.length === 0 ? (
         <div className="sf-empty-cart">
-          <h2>Belum ada item untuk dibayar</h2>
-          <p>Isi keranjang dulu, lalu lanjut ke pembayaran.</p>
-          <Link className="sf-button" to="/katalog">Kembali ke katalog</Link>
+          <h2>Belum ada item untuk diproses</h2>
+          <p>Isi keranjang dulu, lalu lanjut ke checkout.</p>
+          <Link className="sf-button" to="/katalog">
+            Kembali ke katalog
+          </Link>
         </div>
       ) : (
         <form className="sf-checkout-layout" onSubmit={submitOrder}>
           <div className="sf-checkout-forms">
             {!token && (
               <div className="sf-cart-note">
-                Kamu belum masuk. <Link to="/masuk" state={{ from: '/checkout' }}><strong>Masuk di sini</strong></Link> untuk melanjutkan pembayaran.
+                Kamu belum masuk.{' '}
+                <Link to="/masuk" state={{ from: '/checkout' }}>
+                  <strong>Masuk di sini</strong>
+                </Link>{' '}
+                untuk melanjutkan pesanan.
               </div>
             )}
 
             {blocked.length > 0 && (
               <div className="sf-cart-note">
-                <strong>Item berikut belum bisa diproses lewat checkout:</strong>
+                <strong>
+                  Item berikut belum bisa diproses lewat checkout:
+                </strong>
+
                 {blocked.map((item) => (
                   <div key={item.product.slug}>
                     {item.product.name}{' '}
-                    <button className="sf-text-link" type="button" onClick={() => removeFromCart(item.product.slug)}>Hapus</button>
+                    <button
+                      className="sf-text-link"
+                      type="button"
+                      onClick={() => removeFromCart(item.product.slug)}
+                    >
+                      Hapus
+                    </button>
                   </div>
                 ))}
               </div>
             )}
 
             <section className="sf-form-panel">
-              <div className="sf-form-panel-heading"><h2>Alamat Pengiriman</h2><span>01</span></div>
+              <div className="sf-form-panel-heading">
+                <h2>Alamat Pengiriman</h2>
+                <span>01</span>
+              </div>
+
               <div className="sf-checkout-fields">
-                <label>Nama Lengkap<input name="fullName" required autoComplete="name" defaultValue={user?.name ?? ''} placeholder="Masukkan nama lengkap penerima" /></label>
-                <label>Nomor Telepon<input name="phone" required type="tel" autoComplete="tel" placeholder="Contoh: 081234567890" /></label>
-                <label className="sf-field-full">Alamat Lengkap<textarea name="address" required rows={3} autoComplete="street-address" placeholder="Nama jalan, nomor rumah, RT/RW, kelurahan, kecamatan" /></label>
-                <label>Provinsi
+                <label>
+                  Nama Lengkap
+                  <input
+                    name="fullName"
+                    required
+                    autoComplete="name"
+                    defaultValue={user?.name ?? ''}
+                    placeholder="Masukkan nama lengkap penerima"
+                  />
+                </label>
+
+                <label>
+                  Nomor Telepon
+                  <input
+                    name="phone"
+                    required
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="Contoh: 081234567890"
+                  />
+                </label>
+
+                <label className="sf-field-full">
+                  Alamat Lengkap
+                  <textarea
+                    name="address"
+                    required
+                    rows={3}
+                    autoComplete="street-address"
+                    placeholder="Nama jalan, nomor rumah, RT/RW, kelurahan, kecamatan"
+                  />
+                </label>
+
+                <label>
+                  Provinsi
                   <select name="province" defaultValue="DKI Jakarta">
-                    <option>DKI Jakarta</option><option>Jawa Barat</option><option>Jawa Tengah</option><option>Jawa Timur</option><option>Bali</option>
+                    <option>DKI Jakarta</option>
+                    <option>Jawa Barat</option>
+                    <option>Jawa Tengah</option>
+                    <option>Jawa Timur</option>
+                    <option>Bali</option>
                   </select>
                 </label>
-                <label>Kota / Kabupaten
+
+                <label>
+                  Kota / Kabupaten
                   <select name="city" defaultValue="Jakarta Pusat">
-                    <option>Jakarta Pusat</option><option>Jakarta Selatan</option><option>Jakarta Barat</option><option>Bandung</option><option>Surabaya</option>
+                    <option>Jakarta Pusat</option>
+                    <option>Jakarta Selatan</option>
+                    <option>Jakarta Barat</option>
+                    <option>Bandung</option>
+                    <option>Surabaya</option>
                   </select>
                 </label>
-                <label>Kode Pos<input name="postal" required inputMode="numeric" placeholder="Contoh: 10110" /></label>
+
+                <label>
+                  Kode Pos
+                  <input
+                    name="postal"
+                    required
+                    inputMode="numeric"
+                    placeholder="Contoh: 10110"
+                  />
+                </label>
               </div>
             </section>
 
             <section className="sf-form-panel">
-              <div className="sf-form-panel-heading"><h2>Metode Pengiriman</h2><span>02</span></div>
+              <div className="sf-form-panel-heading">
+                <h2>Metode Pengiriman</h2>
+                <span>02</span>
+              </div>
+
               <div className="sf-choice-list">
                 {shippingOptions.map((option, index) => (
-                  <label className={`sf-choice-row ${shippingIndex === index ? 'is-selected' : ''}`} key={option.name}>
-                    <input type="radio" name="shipping" checked={shippingIndex === index} onChange={() => setShippingIndex(index)} />
-                    <span className="sf-choice-copy"><strong>{option.name}</strong><small>{option.detail}</small></span>
-                    <b>{subtotal >= 1500000 ? 'GRATIS' : formatRupiah(option.price)}</b>
-                  </label>
-                ))}
-              </div>
-            </section>
+                  <label
+                    className={`sf-choice-row ${
+                      shippingIndex === index ? 'is-selected' : ''
+                    }`}
+                    key={option.name}
+                  >
+                    <input
+                      type="radio"
+                      name="shipping"
+                      checked={shippingIndex === index}
+                      onChange={() => setShippingIndex(index)}
+                    />
 
-            <section className="sf-form-panel">
-              <div className="sf-form-panel-heading"><h2>Metode Pembayaran</h2><span>03</span></div>
-              <div className="sf-choice-list">
-                {payments.map((option, index) => (
-                  <label className={`sf-choice-row ${paymentIndex === index ? 'is-selected' : ''}`} key={option.name}>
-                    <input type="radio" name="payment" checked={paymentIndex === index} onChange={() => setPaymentIndex(index)} />
-                    <span className="sf-choice-copy"><strong>{option.name}</strong><small>{option.detail}</small></span>
-                    <b>{option.mark}</b>
+                    <span className="sf-choice-copy">
+                      <strong>{option.name}</strong>
+                      <small>{option.detail}</small>
+                    </span>
+
+                    <b>
+                      {subtotal >= 1500000
+                        ? 'GRATIS'
+                        : formatRupiah(option.price)}
+                    </b>
                   </label>
                 ))}
               </div>
-              <p className="sf-secure-note"><StoreIcon name="shield" /> Dibayar via Midtrans Snap (QRIS / VA / e-wallet / kartu) — popup aman dibuka setelah pesanan dibuat.</p>
             </section>
           </div>
 
           <aside className="sf-order-summary sf-checkout-summary">
             <h2>Ringkasan Pesanan</h2>
+
             <div className="sf-checkout-items">
               {items.map((item) => (
                 <div className="sf-checkout-item" key={item.product.slug}>
                   <img src={item.product.image} alt="" />
-                  <span><strong>{item.product.name}<small>Qty {item.quantity}</small></strong></span>
-                  <b>{formatRupiah(item.product.price * item.quantity)}</b>
+
+                  <span>
+                    <strong>
+                      {item.product.name}
+                      <small>Qty {item.quantity}</small>
+                    </strong>
+                  </span>
+
+                  <b>
+                    {formatRupiah(item.product.price * item.quantity)}
+                  </b>
                 </div>
               ))}
             </div>
-            <p><span>Subtotal Produk</span><strong>{formatRupiah(subtotal)}</strong></p>
-            <p><span>Estimasi Ongkir ({shippingOptions[shippingIndex].name.split(' ')[0]})*</span><strong>{shippingCost === 0 ? 'GRATIS' : formatRupiah(shippingCost)}</strong></p>
-            <small className="sf-secure-note">*Ongkir final dikonfirmasi admin dan tidak termasuk total pembayaran.</small>
+
+            <p>
+              <span>Subtotal Produk</span>
+              <strong>{formatRupiah(subtotal)}</strong>
+            </p>
+
+            <p>
+              <span>
+                Estimasi Ongkir (
+                {shippingOptions[shippingIndex].name.split(' ')[0]})
+              </span>
+              <strong>
+                {shippingCost === 0
+                  ? 'GRATIS'
+                  : formatRupiah(shippingCost)}
+              </strong>
+            </p>
+
+            <small className="sf-secure-note">
+              *Ongkir final dikonfirmasi admin dan tidak termasuk total
+              pembayaran.
+            </small>
+
             <div className="sf-summary-divider" />
-            <label className="sf-coupon-label" htmlFor="checkout-coupon">Kode Voucher / Promo</label>
+
+            <label className="sf-coupon-label" htmlFor="checkout-coupon">
+              Kode Voucher / Promo
+            </label>
+
             <div className="sf-coupon">
-              <input id="checkout-coupon" value={couponInput} onChange={(event) => setCouponInput(event.target.value)} placeholder="Masukkan kode promo" />
-              <button type="button" onClick={applyCoupon} disabled={applying}>{applying ? '...' : 'Terapkan'}</button>
+              <input
+                id="checkout-coupon"
+                value={couponInput}
+                onChange={(event) => setCouponInput(event.target.value)}
+                placeholder="Masukkan kode promo"
+              />
+
+              <button
+                type="button"
+                onClick={applyCoupon}
+                disabled={applying}
+              >
+                {applying ? '...' : 'Terapkan'}
+              </button>
             </div>
-            {couponMessage && <p className={`sf-coupon-message ${voucher ? 'is-success' : ''}`}>{couponMessage}</p>}
-            {voucher && <button className="sf-text-link" type="button" onClick={() => { removeVoucher(); setCouponMessage('') }}>Hapus voucher {voucher.code}</button>}
-            {discount > 0 && <p><span>Diskon Promo</span><strong className="sf-discount">-{formatRupiah(discount)}</strong></p>}
-            <p className="sf-total-row"><span>Total Pembayaran</span><strong>{formatRupiah(total)}</strong></p>
-            {error && <p className="sf-form-notice" role="alert">{error}</p>}
-            <button className="sf-button sf-summary-button" type="submit" disabled={submitting || !token || blocked.length > 0}>
-              {submitting ? 'Memproses...' : 'Bayar Sekarang'} <StoreIcon name="arrow" />
+
+            {couponMessage && (
+              <p className={`sf-coupon-message ${voucher ? 'is-success' : ''}`}>
+                {couponMessage}
+              </p>
+            )}
+
+            {voucher && (
+              <button
+                className="sf-text-link"
+                type="button"
+                onClick={() => {
+                  removeVoucher()
+                  setCouponMessage('')
+                }}
+              >
+                Hapus voucher {voucher.code}
+              </button>
+            )}
+
+            {discount > 0 && (
+              <p>
+                <span>Diskon Promo</span>
+                <strong className="sf-discount">
+                  -{formatRupiah(discount)}
+                </strong>
+              </p>
+            )}
+
+            <p className="sf-total-row">
+              <span>Total Pembayaran</span>
+              <strong>{formatRupiah(total)}</strong>
+            </p>
+
+            {error && (
+              <p className="sf-form-notice" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button
+              className="sf-button sf-summary-button"
+              type="submit"
+              disabled={submitting || !token || blocked.length > 0}
+            >
+              {submitting ? 'Memproses...' : 'Buat Pesanan'}
+              <StoreIcon name="arrow" />
             </button>
-            <small className="sf-secure-note"><StoreIcon name="shield" /> Dengan melanjutkan, kamu menyetujui Syarat &amp; Ketentuan RigCraft.</small>
+
+            <small className="sf-secure-note">
+              <StoreIcon name="shield" /> Dengan melanjutkan, kamu menyetujui
+              Syarat &amp; Ketentuan RigCraft.
+            </small>
           </aside>
         </form>
       )}
