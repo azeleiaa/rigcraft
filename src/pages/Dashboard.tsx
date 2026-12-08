@@ -99,6 +99,7 @@ export default function Dashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
 
   const highest = Math.max(1, ...chart.map((row) => row.value))
+  const highestDist = Math.max(1, ...distribution.map((row) => row.value))
   const chartTotal = chart.reduce((sum, row) => sum + row.value, 0)
   const monthLabel = new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }).toUpperCase()
 

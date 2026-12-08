@@ -22,7 +22,12 @@ export default function Prebuilt() {
       try {
         const res = await productsApi.getAll({ type: 'prebuilt_pc', per_page: 100 })
         if (cancelled) return
-        setProducts(list.map(mapProduct).filter((item) => item.type === 'prebuilt_pc'))
+        const list = Array.isArray(res.data) ? res.data : []
+        setProducts(
+          list
+            .map(mapProduct)
+            .filter((item) => item.type === 'prebuilt_pc'),
+        )
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Gagal memuat produk.')
       } finally {

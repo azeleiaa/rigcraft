@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { productsApi } from '../../lib/api'
 import { ProductCard, StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
+import { resolveCategoryKey, SPAREPART_CATEGORY_GROUPS } from '../../lib/categories'
+import { ProductGridSkeleton } from '../../components/Skeleton'
 
 const PAGE_SIZE = 12
 
@@ -32,6 +34,7 @@ function mapProduct(p: any) {
     status: isActive && hasStock ? 'Tersedia' : 'Habis',
   }
 }
+type MappedProduct = ReturnType<typeof mapProduct>
 
 export default function Catalog() {
   const [params, setParams] = useSearchParams()
@@ -49,6 +52,15 @@ export default function Catalog() {
   const [error, setError] = useState('')
   const selectedCategory = params.get('kategori')
   const selectedCategoryKey = resolveCategoryKey(selectedCategory)
+  const categories = SPAREPART_CATEGORY_GROUPS.map((category) => ({
+  key: category.key,
+  label: category.label,
+  keys: category.aliases,
+}))
+
+const effectiveMaxPrice = maximumPrice.trim() === ''
+  ? Infinity
+  : Number(maximumPrice)
 
   useEffect(() => {
     let cancelled = false
@@ -58,7 +70,12 @@ export default function Catalog() {
       try {
         const res = await productsApi.getAll({ type: 'sparepart', per_page: 100 })
         if (cancelled) return
-        setProducts(list.map(mapProduct).filter((p) => p.type !== 'prebuilt_pc'))
+        const list = Array.isArray(res.data) ? res.data : []
+        setProducts(
+          list
+            .map(mapProduct)
+            .filter((p) => p.type !== 'prebuilt_pc'),
+        )
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Gagal memuat produk.')
       } finally {
@@ -88,7 +105,7 @@ export default function Catalog() {
       const matchesPrice = product.price <= effectiveMaxPrice
       const matchesCategory =
         activeCategories.length === 0 ||
-        categories.some((c) => activeCategories.includes(c.label) && c.keys.some((k) => category.includes(k)))
+        categories.some((c) => activeCategories.includes(c.key) && c.keys.some((k) => category.includes(k)))
       const wanted = selectedCategory?.toLowerCase().replace('vga', 'gpu')
       const matchesSelected = !wanted || category.includes(wanted) || categories.some((c) => c.keys.includes(wanted) && c.keys.some((k) => category.includes(k)))
       const matchesBrand = activeBrands.length === 0 || activeBrands.includes(product.brand)

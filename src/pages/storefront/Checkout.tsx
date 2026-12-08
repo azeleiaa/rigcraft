@@ -48,7 +48,11 @@ export default function Checkout() {
   const [applying, setApplying] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [done, setDone] = useState<{ orderId: string; orderNumber: string; total: number; snapToken?: string } | null>(null)
+ const [done, setDone] = useState<{
+  orderNumber: string
+  total: number
+  snapToken?: string
+} | null>(null)
 
   const token = authApi.getToken()
   const user: any = authApi.getUser()

@@ -166,6 +166,16 @@ export const authApi = {
 // -------------------------------------------------------------
 // Products Catalog & Details (FR-002, FR-003, FR-005)
 // -------------------------------------------------------------
+export interface ProductListMeta {
+  current_page?: number
+  last_page?: number
+  per_page?: number
+  total?: number
+  from?: number | null
+  to?: number | null
+}
+
+
 export const productsApi = {
   async getAll(params: {
     q?: string

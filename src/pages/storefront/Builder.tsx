@@ -282,7 +282,12 @@ export default function Builder() {
       try {
         const res = await productsApi.getAll({ type: 'sparepart', per_page: 100 })
         if (cancelled) return
-        setProducts(list.map(mapProduct).filter((item) => item.type !== 'prebuilt_pc'))
+        const list = Array.isArray(res.data) ? res.data : []
+        setProducts(
+          list
+            .map(mapProduct)
+            .filter((item) => item.type !== 'prebuilt_pc'),
+        )
       } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Gagal memuat komponen.')
       } finally {
@@ -504,8 +509,79 @@ export default function Builder() {
                   <div className="sf-builder-part-price">
                     {option ? (
                       <>
-                        <small>{slot.id === 'cooling' && effectiveCoolingQty > 1 ? `Harga × ${effectiveCoolingQty}` : 'Harga'}</small>
-                        <strong>{formatRupiah(option.price * (slot.id === 'cooling' ? effectiveCoolingQty : 1))}</strong>
+                        <small>
+                          {slot.id === 'cooling' && effectiveCoolingQty > 1
+                            ? `Harga × ${effectiveCoolingQty}`
+                            : 'Harga'}
+                        </small>
+
+                        <strong>
+                          {formatRupiah(
+                            option.price * (slot.id === 'cooling' ? effectiveCoolingQty : 1),
+                          )}
+                        </strong>
+
+                        {slot.id === 'cooling' && (
+                          <div
+                            className="sf-cooling-quantity"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              marginTop: '8px',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              aria-label="Kurangi jumlah cooler"
+                              disabled={effectiveCoolingQty <= 1}
+                              onClick={() =>
+                                setCoolingQty((current) => Math.max(1, current - 1))
+                              }
+                              style={{
+                                width: '30px',
+                                height: '30px',
+                                border: '1px solid var(--sf-border, #444)',
+                                borderRadius: '4px',
+                                cursor: effectiveCoolingQty <= 1 ? 'not-allowed' : 'pointer',
+                                opacity: effectiveCoolingQty <= 1 ? 0.5 : 1,
+                              }}
+                            >
+                              −
+                            </button>
+
+                            <strong
+                              aria-live="polite"
+                              style={{ minWidth: '20px', textAlign: 'center' }}
+                            >
+                              {effectiveCoolingQty}
+                            </strong>
+
+                            <button
+                              type="button"
+                              aria-label="Tambah jumlah cooler"
+                              disabled={effectiveCoolingQty >= maxCoolingQty}
+                              onClick={() =>
+                                setCoolingQty((current) =>
+                                  Math.min(maxCoolingQty, current + 1),
+                                )
+                              }
+                              style={{
+                                width: '30px',
+                                height: '30px',
+                                border: '1px solid var(--sf-border, #444)',
+                                borderRadius: '4px',
+                                cursor:
+                                  effectiveCoolingQty >= maxCoolingQty
+                                    ? 'not-allowed'
+                                    : 'pointer',
+                                opacity: effectiveCoolingQty >= maxCoolingQty ? 0.5 : 1,
+                              }}
+                            >
+                              +
+                            </button>
+                          </div>
+                        )}
                       </>
                     ) : null}
                   </div>
