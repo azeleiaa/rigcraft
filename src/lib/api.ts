@@ -173,25 +173,29 @@ export interface ProductListMeta {
   total?: number
   from?: number | null
   to?: number | null
+  total_pages?: number
+  page?: number
+}
+
+export interface ProductQueryParams {
+  q?: string
+  search?: string
+  category?: string
+  type?: string
+  brand?: string
+  min_price?: number
+  max_price?: number
+  socket?: string
+  ramType?: string
+  sort?: string
+  page?: number
+  per_page?: number
+  limit?: number
 }
 
 
 export const productsApi = {
-  async getAll(params: {
-    q?: string
-    search?: string
-    category?: string
-    type?: string
-    brand?: string
-    min_price?: number
-    max_price?: number
-    socket?: string
-    ramType?: string
-    sort?: string
-    page?: number
-    per_page?: number
-    limit?: number
-  } = {}) {
+  async getAll(params: ProductQueryParams = {}) {
     const query = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== '') query.append(k, String(v))
@@ -203,6 +207,42 @@ export const productsApi = {
       data: any[]
       meta?: ProductListMeta
     }>(`/products${qs}`)
+  },
+
+  /**
+   * Ambil SEMUA halaman katalog (penting: total produk 980, per_page maks 100).
+   * Dipakai Builder/Katalog/Home agar tidak hanya 100 item pertama.
+   */
+  async getAllPages(params: Omit<ProductQueryParams, 'page'> = {}) {
+    const perPage = params.per_page ?? 100
+    const first = await productsApi.getAll({ ...params, page: 1, per_page: perPage })
+    const totalPages = Math.max(1, Number((first.meta as any)?.total_pages ?? (first.meta as any)?.last_page ?? 1))
+    if (totalPages <= 1) return first
+
+    const pages = [first]
+    const concurrency = 5
+    for (let start = 2; start <= totalPages; start += concurrency) {
+      const end = Math.min(totalPages, start + concurrency - 1)
+      const batch = await Promise.all(
+        Array.from({ length: end - start + 1 }, (_, i) =>
+          productsApi.getAll({ ...params, page: start + i, per_page: perPage }),
+        ),
+      )
+      pages.push(...batch)
+    }
+
+    const seen = new Set<string>()
+    const data: any[] = []
+    for (const pageRes of pages) {
+      for (const item of pageRes.data ?? []) {
+        const id = String(item._id ?? item.id ?? '')
+        if (id && seen.has(id)) continue
+        if (id) seen.add(id)
+        data.push(item)
+      }
+    }
+
+    return { ...first, count: data.length, data }
   },
 
   async getById(id: string) {

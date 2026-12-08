@@ -280,7 +280,7 @@ export default function Builder() {
       setLoading(true)
       setLoadError('')
       try {
-        const res = await productsApi.getAll({ type: 'sparepart', per_page: 100 })
+        const res = await productsApi.getAllPages({ type: 'sparepart', per_page: 100 })
         if (cancelled) return
         const list = Array.isArray(res.data) ? res.data : []
         setProducts(
