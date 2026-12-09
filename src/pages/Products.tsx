@@ -38,6 +38,21 @@ function componentSpecName(name: string): string {
   return result.trim() || name.trim()
 }
 
+/** Prefiks nama distributor agar komponen asli tampil di atas aksesori. */
+const COMPONENT_PREFIXES: Record<string, string[]> = {
+  cpu: ['PROCESSOR', 'PROC', 'CPU'],
+  gpu: ['VGA'],
+  motherboard: ['MOTHERBOARD', 'MAINBOARD', 'MOBO'],
+  ram: ['RAM'],
+  storage: ['SSD', 'HDD', 'NVME'],
+  psu: ['POWER SUPPLY', 'PSU'],
+  cooling: ['CPU COOLER', 'COOLER', 'FAN CASING', 'FAN', 'AIO', 'LIQUID'],
+  casing: ['CASING', 'CASE'],
+}
+
+/** Aksesori (bracket, kabel, riser, dll) tidak ditawarkan sebagai komponen rakitan. */
+const COMPONENT_ACCESSORY_PATTERN = /AKSESORIS|ACCESSORY|BRACKET|RISER|CABLE|MOUNTING|STAND\b|HOLDER|DUMMY|FAN HUB|CONTROLLER|ADAPTER|SPLITTER|LCD DISPLAY/i
+
 interface AdminProduct {
   id: string
   name: string
@@ -242,9 +257,15 @@ export default function Products() {
   }
 
   function componentOptions(categoryKey: string) {
+    const prefixes = COMPONENT_PREFIXES[categoryKey] ?? []
     return items
       .filter((item) => item.type !== 'prebuilt_pc' && resolveCategoryKey(item.category) === categoryKey)
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .filter((item) => !COMPONENT_ACCESSORY_PATTERN.test(item.name))
+      .sort((a, b) => {
+        const aRank = prefixes.some((prefix) => a.name.toUpperCase().startsWith(prefix)) ? 0 : 1
+        const bRank = prefixes.some((prefix) => b.name.toUpperCase().startsWith(prefix)) ? 0 : 1
+        return aRank - bRank || a.name.localeCompare(b.name)
+      })
   }
 
   function pickComponent(categoryKey: string, field: ComponentField, productId: string) {
