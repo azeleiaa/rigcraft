@@ -354,7 +354,7 @@ export default function Products() {
         <form className="card product-form" onSubmit={saveProduct}>
           <PanelHeader title={editing ? 'Edit produk' : 'Produk baru'} note={editing ? `Mengubah ${editing.name}` : 'Produk disimpan ke database.'} />
           <div className="form-grid">
-            <label>Nama produk<input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Contoh: Ryzen 7 9800X3D" /></label>
+            <label>Nama produk<input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder={isPrebuilt ? 'Contoh: RigCraft Nova Gaming' : 'Contoh: Ryzen 7 9800X3D'} /></label>
             <label>Jenis
               <select value={draft.type} onChange={(event) => changeType(event.target.value)}>
                 <option value="sparepart">Sparepart</option>
@@ -366,7 +366,7 @@ export default function Products() {
                 {(isPrebuilt ? PREBUILT_CATEGORIES : SPAREPART_ADMIN_CATEGORIES).map((category) => <option key={category}>{category}</option>)}
               </select>
             </label>
-            <label>Brand<input required value={draft.brand} onChange={(event) => setDraft({ ...draft, brand: event.target.value })} placeholder="Contoh: AMD" /></label>
+            <label>Brand<input required value={draft.brand} onChange={(event) => setDraft({ ...draft, brand: event.target.value })} placeholder={isPrebuilt ? 'Contoh: RigCraft' : 'Contoh: AMD'} /></label>
             <label>Harga (Rp)<input required min="1" type="number" value={draft.price} onChange={(event) => setDraft({ ...draft, price: event.target.value })} placeholder="8500000" /></label>
             <label>Stok<input required min="0" type="number" value={draft.stock} onChange={(event) => setDraft({ ...draft, stock: event.target.value })} /></label>
             <label>Status
