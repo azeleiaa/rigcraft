@@ -54,7 +54,13 @@ export default function Checkout() {
   const discount = voucher?.discount ?? 0
   const shippingCost =
     subtotal >= 1500000 ? 0 : shippingOptions[shippingIndex].price
+  // Total yang dibayar via Midtrans: produk - voucher. Ongkir TIDAK termasuk
+  // (dikonfirmasi admin setelah checkout, sesuai catatan di ringkasan).
   const total = subtotal - discount
+  const shippingLabel =
+    subtotal >= 1500000
+      ? 'GRATIS (orders di atas Rp 1.500.000)'
+      : shippingOptions[shippingIndex].name
 
   async function applyCoupon() {
     const code = couponInput.trim()
@@ -434,20 +440,15 @@ export default function Checkout() {
             </p>
 
             <p>
-              <span>
-                Estimasi Ongkir (
-                {shippingOptions[shippingIndex].name.split(' ')[0]})
-              </span>
+              <span>Estimasi Ongkir (pilih kurir di kiri)</span>
               <strong>
-                {shippingCost === 0
-                  ? 'GRATIS'
-                  : formatRupiah(shippingCost)}
+                {shippingCost === 0 ? 'GRATIS' : 'Dihitung admin'}
               </strong>
             </p>
 
             <small className="sf-secure-note">
               *Ongkir final dikonfirmasi admin dan tidak termasuk total
-              pembayaran.
+              pembayaran ({formatRupiah(shippingCost)} untuk {shippingLabel}).
             </small>
 
             <div className="sf-summary-divider" />
