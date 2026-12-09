@@ -3503,6 +3503,7 @@
 }
 
 .sf-auth-switch {
+  max-width: none !important;
   margin: 22px 0 0 !important;
   text-align: center;
   color: var(--text-muted);
