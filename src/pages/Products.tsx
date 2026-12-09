@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { adminApi } from '../lib/api'
-import { PREBUILT_CATEGORIES, SPAREPART_ADMIN_CATEGORIES } from '../lib/categories'
+import { PREBUILT_CATEGORIES, SPAREPART_ADMIN_CATEGORIES, resolveCategoryKey } from '../lib/categories'
 import { AdminProductsSkeleton } from '../components/Skeleton'
 import { formatRupiah } from '../storefront/data'
 import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
@@ -8,6 +8,35 @@ import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
 const PAGE_SIZE = 12
 const STATUSES = ['Aktif', 'Draft', 'Nonaktif']
 const UPGRADE_TITLES = ['Upgrade RAM', 'Upgrade Storage', 'Upgrade GPU', 'Upgrade Cooling']
+
+type ComponentField =
+  | 'processor'
+  | 'gpu'
+  | 'motherboard'
+  | 'ram'
+  | 'storage'
+  | 'psu'
+  | 'cooling'
+  | 'casing'
+
+const COMPONENT_SLOTS: Array<{ key: string; label: string; field: ComponentField; placeholder: string }> = [
+  { key: 'cpu', label: 'Processor', field: 'processor', placeholder: 'Contoh: AMD Ryzen 7 7800X3D' },
+  { key: 'gpu', label: 'Kartu grafis (GPU)', field: 'gpu', placeholder: 'Contoh: NVIDIA RTX 4070 12GB' },
+  { key: 'motherboard', label: 'Motherboard', field: 'motherboard', placeholder: 'Contoh: MSI MAG B650 Tomahawk WiFi' },
+  { key: 'ram', label: 'RAM', field: 'ram', placeholder: 'Contoh: 32GB DDR5 6000MHz (2x16GB)' },
+  { key: 'storage', label: 'Storage', field: 'storage', placeholder: 'Contoh: 1TB NVMe PCIe Gen4 SSD' },
+  { key: 'psu', label: 'Power supply (PSU)', field: 'psu', placeholder: 'Contoh: 750W 80+ Gold Fully Modular' },
+  { key: 'cooling', label: 'Cooling', field: 'cooling', placeholder: 'Contoh: 240mm AIO Liquid Cooler' },
+  { key: 'casing', label: 'Casing', field: 'casing', placeholder: 'Contoh: NZXT H5 Flow Mid Tower' },
+]
+
+/** Rapikan nama distributor jadi nama komponen yang enak dibaca di halaman detail. */
+function componentSpecName(name: string): string {
+  let result = name.trim()
+  result = result.replace(/^(PROCESSOR|MOTHERBOARD|VGA|RAM|SSD|HDD|POWER SUPPLY|FAN CASING|CASING|COOLING|CPU)\s+/i, '')
+  result = result.replace(/\s*\(([^()]*)\)\s*$/, (match, inner) => (/\d/.test(String(inner)) ? '' : match))
+  return result.trim() || name.trim()
+}
 
 interface AdminProduct {
   id: string
@@ -59,6 +88,7 @@ interface ProductDraft {
   cooling: string
   os: string
   warranty: string
+  componentIds: Record<string, string>
   benchmarks: BenchmarkDraft[]
   upgrades: UpgradeDraft[]
 }
@@ -91,7 +121,7 @@ const emptyDraft: ProductDraft = {
   name: '', type: 'sparepart', category: SPAREPART_ADMIN_CATEGORIES[0], brand: '', price: '', stock: '1',
   status: 'Aktif', image: '', gallery: '', socket: '', ramType: '', powerWattage: '',
   processor: '', gpu: '', motherboard: '', ram: '', storage: '', psu: '', casing: '', cooling: '', os: '', warranty: '',
-  benchmarks: [], upgrades: [],
+  componentIds: {}, benchmarks: [], upgrades: [],
 }
 
 const tabs = [
@@ -133,6 +163,14 @@ export default function Products() {
   const needsSocket = !isPrebuilt && ['CPU', 'Motherboard'].includes(draft.category)
   const needsRamType = !isPrebuilt && ['Motherboard', 'RAM'].includes(draft.category)
   const needsWattage = isPrebuilt || ['GPU', 'PSU'].includes(draft.category)
+  const selectedComponents = COMPONENT_SLOTS
+    .map((slot) => items.find((item) => item.id === draft.componentIds[slot.key]))
+    .filter((item): item is AdminProduct => Boolean(item))
+  const componentTotal = selectedComponents.reduce((sum, item) => sum + item.price, 0)
+
+  function useComponentPrice() {
+    setDraft({ ...draft, price: String(componentTotal) })
+  }
 
   function openCreate() {
     setEditing(null)
@@ -145,6 +183,13 @@ export default function Products() {
     const specs = product.specs ?? {}
     const rawBenchmarks = Array.isArray(product.raw?.gameBenchmarks) ? product.raw.gameBenchmarks : []
     const rawUpgrades = Array.isArray(product.raw?.upgradeOptions) ? product.raw.upgradeOptions : []
+    const storedIds = specs.componentIds && typeof specs.componentIds === 'object' ? specs.componentIds : {}
+    const knownIds = new Set(items.map((item) => item.id))
+    const componentIds: Record<string, string> = {}
+    for (const slot of COMPONENT_SLOTS) {
+      const value = (storedIds as Record<string, unknown>)[slot.key]
+      if (typeof value === 'string' && knownIds.has(value)) componentIds[slot.key] = value
+    }
     setEditing(product)
     setDraft({
       name: product.name,
@@ -169,6 +214,7 @@ export default function Products() {
       cooling: String(specs.cooling ?? ''),
       os: String(specs.os ?? ''),
       warranty: String(specs.warranty ?? ''),
+      componentIds,
       benchmarks: rawBenchmarks.map((item: any) => ({
         gameName: String(item.gameName ?? ''),
         setting: String(item.setting ?? ''),
@@ -193,6 +239,30 @@ export default function Products() {
 
   function changeType(type: string) {
     setDraft({ ...draft, type, category: type === 'prebuilt_pc' ? PREBUILT_CATEGORIES[0] : SPAREPART_ADMIN_CATEGORIES[0] })
+  }
+
+  function componentOptions(categoryKey: string) {
+    return items
+      .filter((item) => item.type !== 'prebuilt_pc' && resolveCategoryKey(item.category) === categoryKey)
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  function pickComponent(categoryKey: string, field: ComponentField, productId: string) {
+    const product = items.find((item) => item.id === productId)
+    if (!product) {
+      setDraft({
+        ...draft,
+        componentIds: { ...draft.componentIds, [categoryKey]: '' },
+        [field]: '',
+      })
+      return
+    }
+
+    const next = { ...draft, componentIds: { ...draft.componentIds, [categoryKey]: productId }, [field]: componentSpecName(product.name) }
+    if (categoryKey === 'psu' && product.specs.powerWattage) next.powerWattage = String(product.specs.powerWattage)
+    if ((categoryKey === 'cpu' || categoryKey === 'motherboard') && product.specs.socket) next.socket = String(product.specs.socket)
+    if ((categoryKey === 'motherboard' || categoryKey === 'ram') && product.specs.ramType) next.ramType = String(product.specs.ramType)
+    setDraft(next)
   }
 
   function addBenchmark() {
@@ -265,6 +335,14 @@ export default function Products() {
       else delete specs.socket
       if (draft.ramType) specs.ramType = draft.ramType
       else delete specs.ramType
+
+      const selectedIds: Record<string, string> = {}
+      for (const slot of COMPONENT_SLOTS) {
+        const value = draft.componentIds[slot.key]
+        if (value) selectedIds[slot.key] = value
+      }
+      if (Object.keys(selectedIds).length) specs.componentIds = selectedIds
+      else delete specs.componentIds
     }
 
     const benchmarks = draft.benchmarks
@@ -379,19 +457,29 @@ export default function Products() {
             {isPrebuilt && (
               <div className="form-section form-full">
                 <h3>Spesifikasi prebuilt</h3>
-                <p>Komponen di bawah tampil di halaman detail produk.</p>
+                <p>Pilih komponen dari katalog sparepart — spesifikasi terisi otomatis. Bisa juga diketik manual.</p>
+                {componentTotal > 0 && (
+                  <div className="component-total">
+                    <span>Total komponen terpilih: <strong>{formatRupiah(componentTotal)}</strong> <small>(belum termasuk jasa rakit)</small></span>
+                    <button className="btn btn-outline" type="button" onClick={useComponentPrice}>Isi harga dari komponen</button>
+                  </div>
+                )}
               </div>
             )}
             {isPrebuilt && (
               <>
-                <label>Processor<input value={draft.processor} onChange={(event) => setDraft({ ...draft, processor: event.target.value })} placeholder="Contoh: AMD Ryzen 7 7800X3D (8 Core / 16 Thread)" /></label>
-                <label>Kartu grafis (GPU)<input value={draft.gpu} onChange={(event) => setDraft({ ...draft, gpu: event.target.value })} placeholder="Contoh: NVIDIA RTX 4070 12GB" /></label>
-                <label>Motherboard<input value={draft.motherboard} onChange={(event) => setDraft({ ...draft, motherboard: event.target.value })} placeholder="Contoh: MSI MAG B650 Tomahawk WiFi" /></label>
-                <label>RAM<input value={draft.ram} onChange={(event) => setDraft({ ...draft, ram: event.target.value })} placeholder="Contoh: 32GB DDR5 6000MHz (2x16GB)" /></label>
-                <label>Storage<input value={draft.storage} onChange={(event) => setDraft({ ...draft, storage: event.target.value })} placeholder="Contoh: 1TB NVMe PCIe Gen4 SSD" /></label>
-                <label>Power supply (PSU)<input value={draft.psu} onChange={(event) => setDraft({ ...draft, psu: event.target.value })} placeholder="Contoh: 750W 80+ Gold Fully Modular" /></label>
-                <label>Casing<input value={draft.casing} onChange={(event) => setDraft({ ...draft, casing: event.target.value })} placeholder="Contoh: NZXT H5 Flow Mid Tower" /></label>
-                <label>Cooling<input value={draft.cooling} onChange={(event) => setDraft({ ...draft, cooling: event.target.value })} placeholder="Contoh: 240mm AIO Liquid Cooler" /></label>
+                {COMPONENT_SLOTS.map((slot) => (
+                  <label key={slot.key}>
+                    {slot.label}
+                    <select className="component-source" value={draft.componentIds[slot.key] ?? ''} onChange={(event) => pickComponent(slot.key, slot.field, event.target.value)}>
+                      <option value="">— Pilih dari katalog sparepart —</option>
+                      {componentOptions(slot.key).map((option) => (
+                        <option key={option.id} value={option.id}>{option.name} · {formatRupiah(option.price)}</option>
+                      ))}
+                    </select>
+                    <input value={draft[slot.field]} onChange={(event) => setDraft({ ...draft, [slot.field]: event.target.value })} placeholder={slot.placeholder} />
+                  </label>
+                ))}
                 <label>OS<input value={draft.os} onChange={(event) => setDraft({ ...draft, os: event.target.value })} placeholder="Contoh: Windows 11 Home (Pre-installed)" /></label>
                 <label>Garansi<input value={draft.warranty} onChange={(event) => setDraft({ ...draft, warranty: event.target.value })} placeholder="Contoh: 2 tahun garansi resmi" /></label>
                 <label>Socket (opsional)<input value={draft.socket} onChange={(event) => setDraft({ ...draft, socket: event.target.value })} placeholder="Contoh: AM5 atau LGA1700" /></label>
