@@ -32,7 +32,7 @@ function qrisImageUrl(): string {
     const saved = window.localStorage.getItem('rigcraft-qris-image-url')
     if (saved) return saved
   } catch { /* abaikan */ }
-  return import.meta.env.VITE_QRIS_IMAGE_URL || ''
+  return import.meta.env.VITE_QRIS_IMAGE_URL || '/qris-toko.png'
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
