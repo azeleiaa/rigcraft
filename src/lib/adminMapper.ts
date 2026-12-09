@@ -52,7 +52,7 @@ export function orderView(o: any): OrderView {
   return {
     id,
     number,
-    customer: String(o.customerName ?? o.customer_name ?? o.user?.name ?? o.customer?.name ?? '-'),
+    customer: String(o.customerName ?? o.customer_name ?? o.user?.name ?? directCustomer ?? o.customer?.name ?? '-'),
     product,
     date: formatDate(o.created_at ?? o.createdAt ?? o.date),
     total: moneyToNumber(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
