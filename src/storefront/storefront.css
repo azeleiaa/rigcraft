@@ -970,6 +970,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 14px;
   color: var(--text-muted);
@@ -979,8 +980,11 @@
 
 .sf-showroom-caption > span {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.55;
 }
 
 .sf-showroom-caption .sf-icon {
