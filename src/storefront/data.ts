@@ -68,7 +68,7 @@ export const prebuiltProducts: StoreProduct[] = [
     category: 'Gaming',
     price: 24999000,
     description: 'AMD Ryzen 7 7800X3D · 32GB DDR5 · RTX 4070',
-    image: 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=1400&q=90',
+    image: 'https://images.unsplash.com/photo-1779452525206-b3bb841dd4e6?auto=format&fit=crop&w=1400&q=90',
     status: 'Tersedia',
     specs: [
       ['Processor', 'AMD Ryzen 7 7800X3D (8 Cores, 16 Threads, 4.2GHz / 5.0GHz boost)'],
@@ -94,7 +94,7 @@ export const prebuiltProducts: StoreProduct[] = [
     category: 'Workstation',
     price: 29500000,
     description: 'AMD Ryzen 9 7900 · 64GB DDR5 · RTX 4080',
-    image: 'https://images.unsplash.com/photo-1593640408182-31c70c8268f5?auto=format&fit=crop&w=1400&q=90',
+    image: 'https://images.unsplash.com/photo-1696710257827-75e2e5954059?auto=format&fit=crop&w=1400&q=90',
     status: 'Tersedia',
     specs: [
       ['Processor', 'AMD Ryzen 9 7900 (12 Cores, 24 Threads, up to 5.4GHz)'],
@@ -120,7 +120,7 @@ export const prebuiltProducts: StoreProduct[] = [
     category: 'Office',
     price: 8999000,
     description: 'Intel Core i5-13400 · 16GB DDR4 · Intel UHD',
-    image: 'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=1400&q=90',
+    image: 'https://images.unsplash.com/photo-1593640408182-31c70c8268f5?auto=format&fit=crop&w=1400&q=90',
     status: 'Tersedia',
     specs: [
       ['Processor', 'Intel Core i5-13400 (10 Cores, 16 Threads, up to 4.6GHz)'],
@@ -141,7 +141,7 @@ export const prebuiltProducts: StoreProduct[] = [
     category: 'Creator',
     price: 31500000,
     description: 'AMD Ryzen 7 7800X3D · 32GB DDR5 · RTX 4070 Ti',
-    image: 'https://images.unsplash.com/photo-1593640408182-31c70c8268f5?auto=format&fit=crop&w=1400&q=90',
+    image: 'https://images.unsplash.com/photo-1775410633801-5d7997f795c6?auto=format&fit=crop&w=1400&q=90',
     status: 'Tersedia',
     specs: [
       ['Processor', 'AMD Ryzen 7 7800X3D (8 Cores, 16 Threads, 4.2GHz / 5.0GHz boost)'],
@@ -167,7 +167,7 @@ export const prebuiltProducts: StoreProduct[] = [
     category: 'Gaming',
     price: 14999000,
     description: 'Intel Core i7-13700 · 16GB DDR5 · RTX 4060',
-    image: 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=1400&q=90',
+    image: 'https://images.unsplash.com/photo-1593640495253-23196b27a87f?auto=format&fit=crop&w=1400&q=90',
     status: 'Tersedia',
     specs: [
       ['Processor', 'Intel Core i7-13700 (16 Cores, 24 Threads, up to 5.2GHz)'],
