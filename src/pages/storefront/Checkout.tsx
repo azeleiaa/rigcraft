@@ -1,10 +1,11 @@
 
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { authApi, ordersApi } from '../../lib/api'
 import { formatRupiah } from '../../storefront/data'
 import { isOrderable, useStoreCart } from '../../storefront/StorefrontLayout'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
+import indonesiaRegions from '../../lib/indonesiaRegions.json'
 
 const shippingOptions = [
   {
@@ -148,7 +149,10 @@ export default function Checkout() {
   } = useStoreCart()
 
   const [shippingIndex, setShippingIndex] = useState(0)
-  const [assemblyService, setAssemblyService] = useState(false)
+  const [assemblyChoice, setAssemblyChoice] = useState<boolean | null>(null)
+  const [province, setProvince] = useState('')
+  const [city, setCity] = useState('')
+  const [postal, setPostal] = useState('')
   const [couponInput, setCouponInput] = useState('')
   const [couponMessage, setCouponMessage] = useState('')
   const [applying, setApplying] = useState(false)
@@ -168,7 +172,21 @@ export default function Checkout() {
   const hasComponents = items.some(
     (item) => (item.product as { type?: string }).type !== 'prebuilt_pc',
   )
+  const hasPrebuilt = items.some(
+    (item) => (item.product as { type?: string }).type === 'prebuilt_pc',
+  )
+  // Prebuilt default "langsung dirakit"; komponen default belum termasuk jasa rakit.
+  const assemblyService = assemblyChoice ?? (hasPrebuilt && !hasComponents)
   const assemblyFee = hasComponents && assemblyService ? ASSEMBLY_FEE : 0
+
+  const provinceData = useMemo(
+    () => indonesiaRegions.find((item) => item.name === province),
+    [province],
+  )
+  const cityOptions = provinceData?.cities ?? []
+  const cityData = cityOptions.find((item) => item.name === city)
+  const postalOptions = cityData?.postalCodes ?? []
+
   const discount = voucher?.discount ?? 0
   const shippingCost =
     subtotal >= 1500000 ? 0 : shippingOptions[shippingIndex].price
@@ -253,7 +271,7 @@ export default function Checkout() {
         paymentMethod: 'QR Statis',
 
         // Jasa rakit opsional; backend menghitung ulang biayanya.
-        assemblyService: hasComponents && assemblyService,
+        assemblyService: items.length > 0 && assemblyService,
 
         voucherCode: voucher?.code,
         customerName: fullName,
@@ -442,58 +460,77 @@ export default function Checkout() {
 
                 <label>
                   Provinsi
-                  <input
+                  <select
                     name="province"
                     required
-                    list="checkout-provinces"
                     autoComplete="address-level1"
-                    placeholder="Contoh: DKI Jakarta"
-                  />
-                  <datalist id="checkout-provinces">
-                    <option>DKI Jakarta</option>
-                    <option>Jawa Barat</option>
-                    <option>Jawa Tengah</option>
-                    <option>Jawa Timur</option>
-                    <option>Banten</option>
-                    <option>Bali</option>
-                    <option>Sumatera Utara</option>
-                    <option>Sulawesi Selatan</option>
-                  </datalist>
+                    value={province}
+                    onChange={(event) => {
+                      setProvince(event.target.value)
+                      setCity('')
+                      setPostal('')
+                    }}
+                  >
+                    <option value="">Pilih provinsi</option>
+                    {indonesiaRegions.map((item) => (
+                      <option key={item.id} value={item.name}>
+                        {item.name.replace(/^Dki /, 'DKI ').replace(/^Di /, 'DI ')}
+                      </option>
+                    ))}
+                  </select>
                 </label>
 
                 <label>
                   Kota / Kabupaten
-                  <input
+                  <select
                     name="city"
                     required
-                    list="checkout-cities"
                     autoComplete="address-level2"
-                    placeholder="Contoh: Jakarta Pusat"
-                  />
-                  <datalist id="checkout-cities">
-                    <option>Jakarta Pusat</option>
-                    <option>Jakarta Selatan</option>
-                    <option>Jakarta Barat</option>
-                    <option>Bandung</option>
-                    <option>Surabaya</option>
-                    <option>Denpasar</option>
-                    <option>Medan</option>
-                    <option>Makassar</option>
-                  </datalist>
+                    value={city}
+                    disabled={!province}
+                    onChange={(event) => {
+                      setCity(event.target.value)
+                      setPostal('')
+                    }}
+                  >
+                    <option value="">{province ? 'Pilih kota/kabupaten' : 'Pilih provinsi dulu'}</option>
+                    {cityOptions.map((item) => (
+                      <option key={item.id} value={item.name}>{item.name}</option>
+                    ))}
+                  </select>
                 </label>
 
                 <label>
                   Kode Pos
-                  <input
-                    name="postal"
-                    required
-                    inputMode="numeric"
-                    pattern="[0-9]{5}"
-                    maxLength={5}
-                    autoComplete="postal-code"
-                    title="Kode pos 5 digit angka"
-                    placeholder="Contoh: 10110"
-                  />
+                  {postalOptions.length > 0 ? (
+                    <select
+                      name="postal"
+                      required
+                      autoComplete="postal-code"
+                      value={postal}
+                      disabled={!city}
+                      onChange={(event) => setPostal(event.target.value)}
+                    >
+                      <option value="">{city ? 'Pilih kode pos' : 'Pilih kota dulu'}</option>
+                      {postalOptions.map((code) => (
+                        <option key={code} value={code}>{code}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      name="postal"
+                      required
+                      inputMode="numeric"
+                      pattern="[0-9]{5}"
+                      maxLength={5}
+                      autoComplete="postal-code"
+                      title="Kode pos 5 digit angka"
+                      value={postal}
+                      disabled={!city}
+                      onChange={(event) => setPostal(event.target.value)}
+                      placeholder={city ? 'Masukkan kode pos' : 'Pilih kota dulu'}
+                    />
+                  )}
                 </label>
               </div>
             </section>
@@ -534,7 +571,7 @@ export default function Checkout() {
               </div>
             </section>
 
-            {hasComponents && (
+            {items.length > 0 && (
               <section className="sf-form-panel">
                 <div className="sf-form-panel-heading">
                   <h2>Jasa Perakitan</h2>
@@ -542,50 +579,101 @@ export default function Checkout() {
                 </div>
 
                 <div className="sf-choice-list">
-                  <label
-                    className={`sf-choice-row ${
-                      assemblyService ? 'is-selected' : ''
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="assembly"
-                      checked={assemblyService}
-                      onChange={() => setAssemblyService(true)}
-                    />
+                  {hasComponents ? (
+                    <>
+                      <label
+                        className={`sf-choice-row ${
+                          assemblyService ? 'is-selected' : ''
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="assembly"
+                          checked={assemblyService}
+                          onChange={() => setAssemblyChoice(true)}
+                        />
 
-                    <span className="sf-choice-copy">
-                      <strong>Ya, rakitkan PC saya</strong>
-                      <small>
-                        Dirakit teknisi RigCraft + instalasi OS + stress test
-                        24 jam sebelum dikirim.
-                      </small>
-                    </span>
+                        <span className="sf-choice-copy">
+                          <strong>Ya, rakitkan PC saya</strong>
+                          <small>
+                            Dirakit teknisi RigCraft + instalasi OS + stress test
+                            24 jam sebelum dikirim.
+                          </small>
+                        </span>
 
-                    <b>{formatRupiah(ASSEMBLY_FEE)}</b>
-                  </label>
+                        <b>{formatRupiah(ASSEMBLY_FEE)}</b>
+                      </label>
 
-                  <label
-                    className={`sf-choice-row ${
-                      !assemblyService ? 'is-selected' : ''
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="assembly"
-                      checked={!assemblyService}
-                      onChange={() => setAssemblyService(false)}
-                    />
+                      <label
+                        className={`sf-choice-row ${
+                          !assemblyService ? 'is-selected' : ''
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="assembly"
+                          checked={!assemblyService}
+                          onChange={() => setAssemblyChoice(false)}
+                        />
 
-                    <span className="sf-choice-copy">
-                      <strong>Tidak, saya rakit sendiri</strong>
-                      <small>
-                        Komponen dikirim terpisah tanpa biaya jasa rakit.
-                      </small>
-                    </span>
+                        <span className="sf-choice-copy">
+                          <strong>Tidak, saya rakit sendiri</strong>
+                          <small>
+                            Komponen dikirim terpisah tanpa biaya jasa rakit.
+                          </small>
+                        </span>
 
-                    <b>Rp 0</b>
-                  </label>
+                        <b>Rp 0</b>
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <label
+                        className={`sf-choice-row ${
+                          assemblyService ? 'is-selected' : ''
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="assembly"
+                          checked={assemblyService}
+                          onChange={() => setAssemblyChoice(true)}
+                        />
+
+                        <span className="sf-choice-copy">
+                          <strong>Ya, langsung dirakit &amp; dites</strong>
+                          <small>
+                            PC dikirim siap pakai — sudah termasuk perakitan,
+                            instalasi OS, dan stress test.
+                          </small>
+                        </span>
+
+                        <b>Termasuk</b>
+                      </label>
+
+                      <label
+                        className={`sf-choice-row ${
+                          !assemblyService ? 'is-selected' : ''
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="assembly"
+                          checked={!assemblyService}
+                          onChange={() => setAssemblyChoice(false)}
+                        />
+
+                        <span className="sf-choice-copy">
+                          <strong>Tidak, kirim komponen terpisah</strong>
+                          <small>
+                            PC dikirim belum dirakit untuk Anda rakit sendiri.
+                          </small>
+                        </span>
+
+                        <b>Rp 0</b>
+                      </label>
+                    </>
+                  )}
                 </div>
               </section>
             )}
@@ -625,11 +713,13 @@ export default function Checkout() {
               </strong>
             </p>
 
-            {hasComponents && (
+            {items.length > 0 && (
               <p>
-                <span>Jasa Rakit &amp; Instalasi OS</span>
+                <span>{hasComponents ? 'Jasa Rakit & Instalasi OS' : 'Perakitan Prebuilt'}</span>
                 <strong>
-                  {assemblyService ? formatRupiah(assemblyFee) : 'Tidak dipilih'}
+                  {hasComponents
+                    ? (assemblyService ? formatRupiah(assemblyFee) : 'Tidak dipilih')
+                    : (assemblyService ? 'Termasuk' : 'Tidak dirakit')}
                 </strong>
               </p>
             )}

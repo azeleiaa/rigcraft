@@ -105,6 +105,7 @@ export function mapProduct(p: any): MappedProduct {
     rawCategory: String(p.category ?? ''),
     brand: String(p.brand ?? ''),
     type: String(p.type ?? ''),
+    orderable: true,
     price: Number(p.price ?? 0),
     stock: Number(p.stock ?? 0),
     description: String(description),

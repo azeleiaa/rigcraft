@@ -190,12 +190,14 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
           {brands.length > 0 && (
             <fieldset className="sf-filter-brands">
               <legend>Produsen (Brand)</legend>
-              {brands.map((brand) => (
-                <label className="sf-check-row" key={brand}>
-                  <input type="checkbox" checked={activeBrands.includes(brand)} onChange={() => toggleFilter(brand, activeBrands, setActiveBrands)} />
-                  <span>{brand}</span>
-                </label>
-              ))}
+              <div className="sf-filter-scroll">
+                {brands.map((brand) => (
+                  <label className="sf-check-row" key={brand}>
+                    <input type="checkbox" checked={activeBrands.includes(brand)} onChange={() => toggleFilter(brand, activeBrands, setActiveBrands)} />
+                    <span>{brand}</span>
+                  </label>
+                ))}
+              </div>
             </fieldset>
           )}
           <fieldset>

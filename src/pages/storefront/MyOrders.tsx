@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ordersApi } from '../../lib/api'
+import { ordersApi, reviewsApi } from '../../lib/api'
 import { moneyToNumber } from '../../lib/adminMapper'
 import { formatRupiah } from '../../storefront/data'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
 import { StatusBadge } from '../../components/DashboardUI'
+
+interface MyOrderItem {
+  productId: string
+  name: string
+  quantity: number
+}
 
 interface MyOrder {
   id: string
@@ -13,7 +19,7 @@ interface MyOrder {
   status: string
   date: string
   assemblyService: boolean
-  items: Array<{ name: string; quantity: number }>
+  items: MyOrderItem[]
 }
 
 function toMyOrder(o: any): MyOrder {
@@ -27,6 +33,7 @@ function toMyOrder(o: any): MyOrder {
     assemblyService: Boolean(o.assemblyService ?? o.assembly_service),
     items: Array.isArray(o.items)
       ? o.items.map((item: any) => ({
+          productId: String(item?.productId ?? item?.product_id ?? ''),
           name: String(item?.name ?? item?.productName ?? item?.product?.name ?? '-'),
           quantity: Number(item?.quantity ?? 1),
         }))
@@ -41,6 +48,8 @@ const STATUS_FILTERS: Array<{ label: string; match: (status: string) => boolean 
   { label: 'Selesai', match: (status) => status === 'Selesai' },
   { label: 'Dibatalkan', match: (status) => status === 'Dibatalkan' },
 ]
+
+const REVIEWABLE_STATUSES = ['Diproses', 'Dikirim', 'Selesai']
 
 // Midtrans Snap (popup bayar). Client key publik, aman di frontend.
 const MIDTRANS_CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || ''
@@ -60,6 +69,10 @@ function loadSnapScript(): Promise<any> {
   })
 }
 
+function itemReviewKey(orderId: string, item: MyOrderItem, index: number) {
+  return `${orderId}:${item.productId || item.name}:${index}`
+}
+
 export default function MyOrders() {
   const [orders, setOrders] = useState<MyOrder[]>([])
   const [loading, setLoading] = useState(true)
@@ -68,6 +81,15 @@ export default function MyOrders() {
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [payingId, setPayingId] = useState<string | null>(null)
   const [activeFilter, setActiveFilter] = useState('Semua')
+
+  // Form ulasan: hanya muncul untuk item pesanan yang sudah dibeli/diproses.
+  const [reviewKey, setReviewKey] = useState('')
+  const [reviewProductId, setReviewProductId] = useState('')
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewComment, setReviewComment] = useState('')
+  const [reviewNotice, setReviewNotice] = useState('')
+  const [reviewSubmitting, setReviewSubmitting] = useState(false)
+  const [reviewedKeys, setReviewedKeys] = useState<string[]>([])
 
   async function load() {
     setLoading(true)
@@ -83,6 +105,39 @@ export default function MyOrders() {
   }
 
   useEffect(() => { load() }, [])
+
+  function openReview(order: MyOrder, item: MyOrderItem, index: number) {
+    const key = itemReviewKey(order.id, item, index)
+    if (reviewKey === key) {
+      setReviewKey('')
+      return
+    }
+    setReviewKey(key)
+    setReviewProductId(item.productId)
+    setReviewRating(5)
+    setReviewComment('')
+    setReviewNotice('')
+  }
+
+  async function submitReview(event: FormEvent<HTMLFormElement>, key: string, item: MyOrderItem) {
+    event.preventDefault()
+    if (!reviewComment.trim()) {
+      setReviewNotice('Tulis komentar dulu sebelum mengirim ulasan.')
+      return
+    }
+    setReviewSubmitting(true)
+    setReviewNotice('')
+    try {
+      await reviewsApi.submit(reviewProductId, reviewRating, reviewComment.trim())
+      setReviewedKeys((current) => [...current, key])
+      setReviewKey('')
+      setNotice(`Ulasan untuk ${item.name} berhasil dikirim. Terima kasih!`)
+    } catch (err) {
+      setReviewNotice(err instanceof Error ? err.message : 'Ulasan gagal dikirim. Coba lagi.')
+    } finally {
+      setReviewSubmitting(false)
+    }
+  }
 
   async function cancelOrder(order: MyOrder) {
     if (!['Diproses', 'Menunggu Pembayaran'].includes(order.status)) return
@@ -169,6 +224,7 @@ export default function MyOrders() {
             {visibleOrders.map((order) => {
               const canCancel = ['Diproses', 'Menunggu Pembayaran'].includes(order.status)
               const canPay = order.status === 'Menunggu Pembayaran'
+              const canReview = REVIEWABLE_STATUSES.includes(order.status)
               return (
                 <article className="sf-cart-item sf-order-card" key={order.id || order.number}>
                   <header className="sf-order-head">
@@ -182,33 +238,82 @@ export default function MyOrders() {
                   </div>
 
                   <div className="sf-order-items">
-                    {order.items.slice(0, 2).map((item, index) => (
-                      <span key={`${item.name}-${index}`}>{item.name} ×{item.quantity}</span>
-                    ))}
-                    {order.items.length > 2 && <span>+{order.items.length - 2} lainnya</span>}
                     {order.items.length === 0 && <span>Tidak ada item</span>}
+                    {order.items.map((item, index) => {
+                      const key = itemReviewKey(order.id, item, index)
+                      const isReviewed = reviewedKeys.includes(key)
+                      return (
+                        <div className="sf-order-item" key={key}>
+                          <div className="sf-order-item-line">
+                            <span>{item.name} ×{item.quantity}</span>
+                            {canReview && item.productId && !isReviewed && (
+                              <button className="sf-order-review-link" type="button" onClick={() => openReview(order, item, index)}>
+                                {reviewKey === key ? 'Tutup' : 'Tulis ulasan'}
+                              </button>
+                            )}
+                            {isReviewed && <span className="sf-order-reviewed">✓ Sudah diulas</span>}
+                          </div>
+
+                          {reviewKey === key && (
+                            <form className="sf-order-review" onSubmit={(event) => submitReview(event, key, item)}>
+                              <div className="sf-review-stars" role="radiogroup" aria-label="Rating ulasan">
+                                {[1, 2, 3, 4, 5].map((value) => (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={reviewRating === value}
+                                    aria-label={`${value} bintang`}
+                                    className={value <= reviewRating ? 'is-active' : ''}
+                                    onClick={() => setReviewRating(value)}
+                                  >
+                                    ★
+                                  </button>
+                                ))}
+                              </div>
+                              <textarea
+                                value={reviewComment}
+                                onChange={(event) => setReviewComment(event.target.value)}
+                                placeholder={`Bagaimana pengalamanmu memakai ${item.name}?`}
+                                rows={3}
+                                maxLength={1000}
+                                required
+                              />
+                              {reviewNotice && <p className="sf-form-notice" role="alert">{reviewNotice}</p>}
+                              <div className="sf-order-review-actions">
+                                <button className="sf-button sf-button-small" type="submit" disabled={reviewSubmitting}>
+                                  {reviewSubmitting ? 'Mengirim...' : 'Kirim ulasan'}
+                                </button>
+                                <button className="sf-text-link" type="button" onClick={() => setReviewKey('')}>Batal</button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      )
+                    })}
                     {order.assemblyService && <span>+ Jasa rakit &amp; instalasi OS</span>}
                   </div>
 
-                  <div className="sf-order-actions">
-                    {canPay && (
-                      <button className="sf-order-pay" type="button" onClick={() => payAgain(order)} disabled={payingId === order.id}>
-                        {payingId === order.id ? 'Membuka...' : 'Bayar lagi'}
-                      </button>
-                    )}
-                    {canCancel && (
-                      <button
-                        className="sf-remove-item sf-order-cancel"
-                        type="button"
-                        aria-label={`Batalkan pesanan ${order.number}`}
-                        onClick={() => cancelOrder(order)}
-                        disabled={cancellingId === order.id}
-                      >
-                        {cancellingId === order.id ? '...' : 'Batalkan'}
-                      </button>
-                    )}
-                    {!canCancel && !canPay && <span className="sf-order-noaction">Tidak ada tindakan</span>}
-                  </div>
+                  {(canPay || canCancel) && (
+                    <div className="sf-order-actions">
+                      {canPay && (
+                        <button className="sf-order-pay" type="button" onClick={() => payAgain(order)} disabled={payingId === order.id}>
+                          {payingId === order.id ? 'Membuka...' : 'Bayar lagi'}
+                        </button>
+                      )}
+                      {canCancel && (
+                        <button
+                          className="sf-remove-item sf-order-cancel"
+                          type="button"
+                          aria-label={`Batalkan pesanan ${order.number}`}
+                          onClick={() => cancelOrder(order)}
+                          disabled={cancellingId === order.id}
+                        >
+                          {cancellingId === order.id ? '...' : 'Batalkan'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </article>
               )
             })}

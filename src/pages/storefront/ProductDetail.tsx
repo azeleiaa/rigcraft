@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { authApi, productsApi, reviewsApi } from '../../lib/api'
+import { Link, useParams } from 'react-router-dom'
+import { productsApi, reviewsApi } from '../../lib/api'
 import { mapProduct, type MappedProduct } from '../../lib/productMapper'
 import { ProductDetailSkeleton } from '../../components/Skeleton'
 import { formatRupiah } from '../../storefront/data'
@@ -38,7 +38,6 @@ function specIcon(label: string) {
 export default function ProductDetail() {
   const { slug = '' } = useParams()
   const { addToCart } = useStoreCart()
-  const navigate = useNavigate()
 
   const [product, setProduct] = useState<MappedProduct | null>(null)
   const [related, setRelated] = useState<MappedProduct[]>([])
@@ -48,12 +47,6 @@ export default function ProductDetail() {
   const [imageIndex, setImageIndex] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
-  // Form tulis ulasan (butuh login)
-  const [rating, setRating] = useState(5)
-  const [comment, setComment] = useState('')
-  const [reviewNotice, setReviewNotice] = useState('')
-  const [submittingReview, setSubmittingReview] = useState(false)
-  const isLoggedIn = Boolean(authApi.getToken())
 
   // Ambil detail produk setiap kali slug (ID) berubah
   useEffect(() => {
@@ -156,28 +149,6 @@ export default function ProductDetail() {
     window.setTimeout(() => setAdded(false), 2200)
   }
 
-  async function submitReview(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!product) return
-    if (!isLoggedIn) {
-      navigate('/masuk', { state: { from: `/produk/${product.id}` } })
-      return
-    }
-    setSubmittingReview(true)
-    setReviewNotice('')
-    try {
-      const res = await reviewsApi.submit(product.id, rating, comment.trim())
-      setReviews((current) => [res.data, ...current])
-      setComment('')
-      setRating(5)
-      setReviewNotice('Terima kasih! Ulasanmu sudah terkirim.')
-    } catch (err) {
-      setReviewNotice(err instanceof Error ? err.message : 'Ulasan gagal dikirim. Coba lagi.')
-    } finally {
-      setSubmittingReview(false)
-    }
-  }
-
   return (
     <>
       <section className="sf-detail-top">
@@ -262,40 +233,13 @@ export default function ProductDetail() {
                 <a className="sf-button sf-button-outline" href="https://wa.me/6281234567890">Konsultasi Dulu</a>
               </div>
 
-              <form className="sf-review-form" onSubmit={submitReview}>
-                <h3>Tulis ulasan</h3>
-                {!isLoggedIn && <p className="sf-form-notice">Kamu harus <Link to="/masuk" state={{ from: `${isPrebuilt ? '/prebuilt-pc' : '/produk'}/${product.id}` }}>masuk dulu</Link> untuk menulis ulasan.</p>}
-                <div className="sf-review-stars" role="radiogroup" aria-label="Pilih rating">
-                  {[1, 2, 3, 4, 5].map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={rating === value}
-                      aria-label={`${value} bintang`}
-                      className={value <= rating ? 'is-active' : ''}
-                      onClick={() => setRating(value)}
-                    >
-                      ★
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  placeholder="Ceritakan pengalamanmu memakai produk ini..."
-                  rows={3}
-                  required
-                  maxLength={1000}
-                />
-                {reviewNotice && <p className="sf-form-notice" role="status">{reviewNotice}</p>}
-                <button className="sf-button sf-button-outline" type="submit" disabled={submittingReview || !isLoggedIn}>
-                  {submittingReview ? 'Mengirim...' : 'Kirim ulasan'}
-                </button>
-              </form>
+              <div className="sf-review-cta">
+                <p>Sudah membeli produk ini? Ulasan hanya bisa ditulis dari halaman <Link to="/pesanan-saya">Pesanan Saya</Link> setelah pesanan diproses.</p>
+              </div>
 
               {reviews.length > 0 && (
                 <div className="sf-review-list">
+                  <h3 className="sf-review-heading">Ulasan pembeli</h3>
                   {reviews.slice(0, 10).map((review: any, index: number) => (
                     <article className="sf-review-item" key={String(review._id ?? review.id ?? index)}>
                       <strong>{String(review.userName ?? review.user?.name ?? 'Pelanggan')}</strong>

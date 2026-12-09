@@ -33,7 +33,7 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null)
 
 // Kunci baru: membuang keranjang lama yang belum menyimpan stok produk
-const CART_KEY = 'rigcraft-store-cart-v3'
+const CART_KEY = 'rigcraft-store-cart-v4'
 
 function stockLimit(product: StoreProduct): number | null {
   const rawStock = (product as CartProduct).stock
@@ -42,8 +42,11 @@ function stockLimit(product: StoreProduct): number | null {
   return Number.isFinite(stock) ? Math.max(0, stock) : null
 }
 
-// Hanya produk dari database (ID Mongo 24 karakter hex) yang bisa dipesan lewat API
+// Hanya produk dari database yang bisa dipesan lewat API. Produk dari API
+// ditandai `orderable`; ID bisa ObjectId 24 hex maupun slug stabil (prebuilt).
 export function isOrderable(product: StoreProduct) {
+  if (product.orderable === true) return true
+  if (product.orderable === false) return false
   return /^[a-f\d]{24}$/i.test(product.slug)
 }
 
@@ -78,6 +81,7 @@ function toCartProduct(product: StoreProduct): CartProduct {
     status: product.status,
     type: (product as { type?: string }).type,
     stock: (product as { stock?: number }).stock,
+    orderable: product.orderable,
   }
 }
 

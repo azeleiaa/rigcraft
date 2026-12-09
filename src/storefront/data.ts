@@ -15,6 +15,8 @@ export interface StoreProduct {
   image: string
   status: 'Tersedia' | 'Habis'
   featured?: string
+  /** true = berasal dari database dan bisa diproses checkout (termasuk _id slug). */
+  orderable?: boolean
   specs?: ProductSpec[]
   benchmarks?: ProductBenchmark[]
 }
