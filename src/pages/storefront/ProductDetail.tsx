@@ -235,9 +235,36 @@ export default function ProductDetail() {
                 )}
               </div>
 
+              <div className="sf-detail-price">
+                <small>Harga</small>
+                <strong>{formatRupiah(product.price)}</strong>
+              </div>
+
+              <div className="sf-detail-benefits">
+                <p><StoreIcon name="shield" /> {isPrebuilt ? '2 Tahun Garansi Resmi Sparepart & Jasa Servis' : 'Garansi resmi distributor, produk original'}</p>
+                <p><StoreIcon name="truck" /> Gratis Ongkir Seluruh Indonesia (Asuransi & Packing Kayu)</p>
+                <p><StoreIcon name="cpu" /> Sudah Dirakit Rapi & Melewati Stress Test 24 Jam</p>
+              </div>
+
+              <div className="sf-detail-buy">
+                <div className="sf-quantity">
+                  <button type="button" aria-label="Kurangi jumlah" onClick={() => setQuantity((value) => Math.max(1, value - 1))}>
+                    <StoreIcon name="minus" />
+                  </button>
+                  <span>{quantity}</span>
+                  <button type="button" aria-label="Tambah jumlah" onClick={() => setQuantity((value) => Math.min(maxQuantity, value + 1))}>
+                    <StoreIcon name="plus" />
+                  </button>
+                </div>
+                <button className="sf-button sf-detail-add" type="button" onClick={addProduct} disabled={isOutOfStock}>
+                  {isOutOfStock ? 'Stok Habis' : added ? <><StoreIcon name="check" /> Ditambahkan</> : 'Tambah ke Keranjang'}
+                </button>
+                <a className="sf-button sf-button-outline" href="https://wa.me/6281234567890">Konsultasi Dulu</a>
+              </div>
+
               <form className="sf-review-form" onSubmit={submitReview}>
                 <h3>Tulis ulasan</h3>
-                {!isLoggedIn && <p className="sf-form-notice">Kamu harus <Link to="/masuk" state={{ from: `/produk/${product.id}` }}>masuk dulu</Link> untuk menulis ulasan.</p>}
+                {!isLoggedIn && <p className="sf-form-notice">Kamu harus <Link to="/masuk" state={{ from: `${isPrebuilt ? '/prebuilt-pc' : '/produk'}/${product.id}` }}>masuk dulu</Link> untuk menulis ulasan.</p>}
                 <div className="sf-review-stars" role="radiogroup" aria-label="Pilih rating">
                   {[1, 2, 3, 4, 5].map((value) => (
                     <button
@@ -280,33 +307,6 @@ export default function ProductDetail() {
                   ))}
                 </div>
               )}
-
-              <div className="sf-detail-price">
-                <small>Harga</small>
-                <strong>{formatRupiah(product.price)}</strong>
-              </div>
-
-              <div className="sf-detail-benefits">
-                <p><StoreIcon name="shield" /> {isPrebuilt ? '2 Tahun Garansi Resmi Sparepart & Jasa Servis' : 'Garansi resmi distributor, produk original'}</p>
-                <p><StoreIcon name="truck" /> Gratis Ongkir Seluruh Indonesia (Asuransi & Packing Kayu)</p>
-                <p><StoreIcon name="cpu" /> Sudah Dirakit Rapi & Melewati Stress Test 24 Jam</p>
-              </div>
-
-              <div className="sf-detail-buy">
-                <div className="sf-quantity">
-                  <button type="button" aria-label="Kurangi jumlah" onClick={() => setQuantity((value) => Math.max(1, value - 1))}>
-                    <StoreIcon name="minus" />
-                  </button>
-                  <span>{quantity}</span>
-                  <button type="button" aria-label="Tambah jumlah" onClick={() => setQuantity((value) => Math.min(maxQuantity, value + 1))}>
-                    <StoreIcon name="plus" />
-                  </button>
-                </div>
-                <button className="sf-button sf-detail-add" type="button" onClick={addProduct} disabled={isOutOfStock}>
-                  {isOutOfStock ? 'Stok Habis' : added ? <><StoreIcon name="check" /> Ditambahkan</> : 'Tambah ke Keranjang'}
-                </button>
-                <a className="sf-button sf-button-outline" href="https://wa.me/6281234567890">Konsultasi Dulu</a>
-              </div>
             </div>
           </div>
         </div>
