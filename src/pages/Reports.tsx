@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { adminApi } from '../lib/api'
 import { moneyToNumber, parseNumber } from '../lib/adminMapper'
 import { formatRupiah } from '../storefront/data'
-import { downloadCsv, Icon, PanelHeader } from '../components/DashboardUI'
+import { Icon, PanelHeader } from '../components/DashboardUI'
+import { downloadPdf } from '../lib/pdf'
 
 const PAYMENT_COLORS = ['#00E5FF', '#A855F7', '#EC4899', '#3B82F6', '#F59E0B', '#10B981']
 
@@ -144,22 +145,46 @@ export default function Reports() {
     : '-'
   const popular = methods.length ? methods.reduce((a, b) => (a.percentage >= b.percentage ? a : b)) : null
 
-  function exportCsv() {
-    downloadCsv('rigcraft-laporan.csv', [
-      ['Ringkasan', 'Nilai'],
-      ['Total pendapatan', formatRupiah(revenue)],
-      ['Total pesanan', String(orderCount)],
-      ['Rata-rata per pesanan', formatRupiah(average)],
-      [],
-      ['Bulan', 'Pendapatan (Rp)'],
-      ...months.map((month) => [`${month.label} ${month.year}`, month.value]),
-      [],
-      ['Metode pembayaran', 'Transaksi', 'Persentase (%)'],
-      ...methods.map((method) => [method.name, method.count, method.percentage]),
-      [],
-      ['Produk', 'Unit terjual', 'Pendapatan (Rp)'],
-      ...performance.map((item) => [item.name, item.units, item.revenue]),
-    ])
+  function exportPdf() {
+    downloadPdf({
+      filename: 'rigcraft-laporan.pdf',
+      title: 'Laporan Penjualan',
+      metaLines: [`Periode: ${periodLabel}`, `Total pendapatan ${formatRupiah(revenue)}  •  ${orderCount} pesanan`],
+      tables: [
+        {
+          heading: 'Ringkasan',
+          head: ['Ringkasan', 'Nilai'],
+          body: [
+            ['Total pendapatan', formatRupiah(revenue)],
+            ['Total pesanan', String(orderCount)],
+            ['Rata-rata per pesanan', formatRupiah(average)],
+          ],
+          aligns: ['left', 'right'],
+        },
+        {
+          heading: 'Pendapatan per bulan',
+          head: ['Bulan', 'Pendapatan (Rp)'],
+          body: months.map((month) => [`${month.label} ${month.year}`, formatRupiah(month.value)]),
+          aligns: ['left', 'right'],
+        },
+        {
+          heading: 'Metode pembayaran',
+          head: ['Metode pembayaran', 'Transaksi', 'Persentase (%)'],
+          body: methods.length
+            ? methods.map((method) => [method.name, method.count, `${method.percentage}%`])
+            : [['Belum ada data', '-', '-']],
+          aligns: ['left', 'right', 'right'],
+        },
+        {
+          heading: 'Performa produk',
+          head: ['Produk', 'Unit terjual', 'Pendapatan (Rp)'],
+          body: performance.length
+            ? performance.map((item) => [item.name, `${item.units} unit`, formatRupiah(item.revenue)])
+            : [['Belum ada data penjualan', '-', '-']],
+          aligns: ['left', 'right', 'right'],
+        },
+      ],
+    })
   }
 
   if (loading) {
@@ -190,8 +215,8 @@ export default function Reports() {
           <Icon name="calendar" /> {periodLabel}
         </span>
 
-        <button className="btn btn-primary" type="button" onClick={exportCsv}>
-          <Icon name="download" /> Unduh laporan
+        <button className="btn btn-primary" type="button" onClick={exportPdf}>
+          <Icon name="download" /> Unduh PDF
         </button>
       </div>
 

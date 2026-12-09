@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { adminApi } from '../lib/api'
 import { formatDate, moneyToNumber } from '../lib/adminMapper'
-import { downloadCsv, Icon, PanelHeader } from '../components/DashboardUI'
+import { Icon, PanelHeader } from '../components/DashboardUI'
+import { downloadPdf } from '../lib/pdf'
 
 interface CustomerRow {
   id: string
@@ -109,6 +110,31 @@ export default function Customers() {
     { label: 'TOTAL PESANAN', value: totalOrders.toLocaleString('id-ID') },
   ]
 
+  function exportPdf() {
+    downloadPdf({
+      filename: 'rigcraft-pelanggan.pdf',
+      title: 'Daftar Pelanggan',
+      metaLines: [
+        `${rows.length} pelanggan  •  ${totalOrders} pesanan${query.trim() ? `  •  Cari: "${query.trim()}"` : ''}`,
+      ],
+      tables: [
+        {
+          head: ['Nama', 'Email', 'Pesanan', 'Total belanja (Rp)', 'Bergabung'],
+          body: filteredCustomers.length
+            ? filteredCustomers.map((customer) => [
+                customer.name,
+                customer.email,
+                String(customer.orders),
+                `Rp ${customer.spent.toLocaleString('id-ID')}`,
+                customer.joined,
+              ])
+            : [['-', 'Pelanggan tidak ditemukan', '-', '-', '-']],
+          aligns: ['left', 'left', 'center', 'right', 'center'],
+        },
+      ],
+    })
+  }
+
   return (
     <div className="page-stack">
       <section className="stats-grid customer-stats">
@@ -126,7 +152,7 @@ export default function Customers() {
           action={<span className="customer-total"><Icon name="users" /> {loading ? '...' : `${rows.length} pelanggan`}</span>}
         />
         {note && <p className="intro-copy" role="status">{note}</p>}
-        <div className="table-toolbar"><div className="toolbar-search"><Icon name="search" /><input aria-label="Cari pelanggan" placeholder="Cari nama atau email" value={query} onChange={(event) => setQuery(event.target.value)} /></div><button className="btn btn-outline" type="button" onClick={() => downloadCsv('rigcraft-pelanggan.csv', [['Nama', 'Email', 'Pesanan', 'Total belanja (Rp)', 'Bergabung'], ...filteredCustomers.map((customer) => [customer.name, customer.email, customer.orders, customer.spent, customer.joined])])}><Icon name="download" /> Ekspor</button></div>
+        <div className="table-toolbar"><div className="toolbar-search"><Icon name="search" /><input aria-label="Cari pelanggan" placeholder="Cari nama atau email" value={query} onChange={(event) => setQuery(event.target.value)} /></div><button className="btn btn-outline" type="button" onClick={exportPdf}><Icon name="download" /> Unduh PDF</button></div>
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Nama pelanggan</th><th>Pesanan</th><th>Total belanja</th><th>Bergabung</th></tr></thead><tbody>{filteredCustomers.length ? filteredCustomers.map((customer) => <tr key={customer.id}><td><div className="customer-cell"><span className="customer-avatar">{customer.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</span><span><span className="cell-primary">{customer.name}</span><span className="cell-secondary">{customer.email}</span></span></div></td><td>{customer.orders}</td><td className="price">Rp {customer.spent.toLocaleString('id-ID')}</td><td className="text-secondary">{customer.joined}</td></tr>) : <tr><td className="empty-state" colSpan={4}>{loading ? 'Memuat...' : 'Pelanggan tidak ditemukan.'}</td></tr>}</tbody></table></div>
         <div className="pagination"><span className="pagination-info">Menampilkan {filteredCustomers.length} pelanggan</span><div className="pagination-buttons"><button className="pagination-btn active" type="button">1</button></div></div>
       </section>

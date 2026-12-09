@@ -3,7 +3,8 @@ import { adminApi } from '../lib/api'
 import { orderView, type OrderView } from '../lib/adminMapper'
 import { formatRupiah } from '../storefront/data'
 import { TableRowsSkeleton } from '../components/Skeleton'
-import { downloadCsv, Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
+import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
+import { downloadPdf } from '../lib/pdf'
 
 const filters = ['Semua', 'Menunggu', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan']
 const statusOptions = ['Menunggu Pembayaran', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan']
@@ -56,6 +57,35 @@ export default function Orders() {
     return matchesStatus && searchable.includes(query.trim().toLowerCase())
   })
 
+  function exportPdf() {
+    const filterSuffix = activeFilter === 'Semua' ? '' : `-${activeFilter.toLowerCase().replace(/\s+/g, '-')}`
+    downloadPdf({
+      filename: `rigcraft-pesanan${filterSuffix}.pdf`,
+      title: 'Daftar Pesanan',
+      metaLines: [
+        `Filter: ${activeFilter}${query.trim() ? `  •  Cari: "${query.trim()}"` : ''}`,
+        `Menampilkan ${visibleOrders.length} dari ${orders.length} pesanan`,
+      ],
+      tables: [
+        {
+          head: ['ID Pesanan', 'Pelanggan', 'Produk', 'Tanggal', 'Total', 'Status'],
+          body: visibleOrders.length
+            ? visibleOrders.map((order) => [
+                order.number,
+                order.customer,
+                order.product,
+                order.date,
+                formatRupiah(order.total),
+                order.status,
+              ])
+            : [['-', 'Tidak ada pesanan yang cocok', '-', '-', '-', '-']],
+          aligns: ['left', 'left', 'left', 'center', 'right', 'center'],
+        },
+      ],
+      orientation: 'landscape',
+    })
+  }
+
   return (
     <div className="page-stack">
       <div className="page-toolbar">
@@ -63,9 +93,9 @@ export default function Orders() {
         <button
           className="btn btn-outline"
           type="button"
-          onClick={() => downloadCsv('rigcraft-pesanan.csv', [['ID Pesanan', 'Pelanggan', 'Produk', 'Tanggal', 'Total', 'Status'], ...visibleOrders.map((order) => [order.number, order.customer, order.product, order.date, formatRupiah(order.total), order.status])])}
+          onClick={exportPdf}
         >
-          <Icon name="download" /> Ekspor
+          <Icon name="download" /> Unduh PDF
         </button>
       </div>
 
