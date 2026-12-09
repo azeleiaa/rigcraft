@@ -800,6 +800,9 @@
 }
 
 .report-chart-legend strong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
   color: var(--text);
   font-size: 14px;
 }

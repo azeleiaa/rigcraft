@@ -1395,6 +1395,7 @@
 
 .sf-filter-help span {
   display: grid;
+  gap: 4px;
 }
 
 .sf-filter-help a {
@@ -3742,25 +3743,41 @@
 
 .sf-map-placeholder {
   position: relative;
-  display: grid;
-  min-height: 220px;
-  align-content: start;
-  justify-content: start;
+  display: block;
+  min-height: 320px;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background-color: var(--bg);
 }
 
-.sf-map-placeholder > span {
-  display: grid;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  margin: 12px;
+.sf-map-embed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  filter: grayscale(0.35) contrast(1.05) brightness(0.85);
 }
 
-.sf-map-placeholder strong {
+.sf-map-card {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 1;
+  display: inline-grid;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(23, 24, 27, 0.94);
+}
+
+.sf-map-card > span {
+  display: grid;
+  gap: 3px;
+}
+
+.sf-map-card strong {
   color: var(--text);
   font-family: var(--font-body);
   font-size: 12px;
@@ -3769,7 +3786,7 @@
   letter-spacing: 0.04em;
 }
 
-.sf-map-placeholder small {
+.sf-map-card small {
   color: var(--accent);
   font-family: var(--font-body);
   font-size: 10.5px;
@@ -3819,6 +3836,8 @@
   .sf-promise-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sf-category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .sf-catalog-layout { grid-template-columns: 1fr; }
+  .sf-location-grid { grid-template-columns: 1fr; gap: var(--s4); }
+  .sf-map-placeholder { min-height: 240px; }
   .sf-detail-grid { grid-template-columns: 1fr; gap: var(--s3); }
   .sf-cart-layout,
   .sf-checkout-layout { grid-template-columns: 1fr; }
