@@ -23,6 +23,7 @@ export interface OrderView {
   date: string
   total: number
   status: string
+  proof: string
 }
 
 export function moneyToNumber(raw: unknown): number {
@@ -57,5 +58,6 @@ export function orderView(o: any): OrderView {
     date: formatDate(o.created_at ?? o.createdAt ?? o.date),
     total: moneyToNumber(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
     status: String(o.status ?? '-'),
+    proof: typeof o.paymentProof === 'string' ? o.paymentProof : '',
   }
 }

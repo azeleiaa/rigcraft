@@ -9,6 +9,8 @@ export interface StoreSettings {
   phone: string
   timezone: string
   address: string
+  /** URL gambar QRIS statis toko (dipakai halaman sukses checkout). */
+  qrisImageUrl: string
 }
 
 export const defaultStoreSettings: StoreSettings = {
@@ -17,6 +19,7 @@ export const defaultStoreSettings: StoreSettings = {
   phone: '+62 21 5550 1945',
   timezone: 'WIB',
   address: 'Jl. Teknologi No. 88, Jakarta Selatan, DKI Jakarta 12190',
+  qrisImageUrl: '',
 }
 
 // null = user belum pernah menyimpan pengaturan, biarkan pemanggil pakai fallback-nya.
@@ -32,6 +35,7 @@ export function loadStoreSettings(): StoreSettings | null {
       phone: String(parsed.phone ?? defaultStoreSettings.phone),
       timezone: String(parsed.timezone ?? defaultStoreSettings.timezone),
       address: String(parsed.address ?? defaultStoreSettings.address),
+      qrisImageUrl: String(parsed.qrisImageUrl ?? ''),
     }
   } catch {
     return null

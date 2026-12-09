@@ -116,9 +116,9 @@ export default function Orders() {
         ) : (
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>ID Pesanan</th><th>Pelanggan</th><th>Produk</th><th>Tanggal</th><th>Total</th><th>Status</th><th>Ubah status</th></tr></thead>
+              <thead><tr><th>ID Pesanan</th><th>Pelanggan</th><th>Produk</th><th>Tanggal</th><th>Total</th><th>Status</th><th>Bukti</th><th>Ubah status</th></tr></thead>
               <tbody>
-                {loading ? <TableRowsSkeleton columns={7} rows={5} /> : visibleOrders.length ? visibleOrders.map((order) => (
+                {loading ? <TableRowsSkeleton columns={8} rows={5} /> : visibleOrders.length ? visibleOrders.map((order) => (
                   <tr key={order.id || order.number}>
                     <td><span className="order-id">{order.number}</span></td>
                     <td><span className="cell-primary">{order.customer}</span></td>
@@ -126,6 +126,7 @@ export default function Orders() {
                     <td className="text-secondary">{order.date}</td>
                     <td className="price">{formatRupiah(order.total)}</td>
                     <td><StatusBadge status={order.status} /></td>
+                    <td>{order.proof ? <a href={order.proof} target="_blank" rel="noreferrer"><img src={order.proof} alt={`Bukti ${order.number}`} style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4 }} /></a> : <span className="text-secondary">-</span>}</td>
                     <td>
                       <select
                         aria-label={`Ubah status ${order.number}`}
@@ -139,7 +140,7 @@ export default function Orders() {
                       </select>
                     </td>
                   </tr>
-                )) : <tr><td className="empty-state" colSpan={7}>Tidak ada pesanan yang cocok dengan pencarian ini.</td></tr>}
+                )) : <tr><td className="empty-state" colSpan={8}>Tidak ada pesanan yang cocok dengan pencarian ini.</td></tr>}
               </tbody>
             </table>
           </div>

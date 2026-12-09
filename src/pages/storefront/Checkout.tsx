@@ -24,23 +24,113 @@ const shippingOptions = [
   },
 ]
 
-// Midtrans Snap (popup bayar QRIS/VA/e-wallet/kartu). Client key publik, aman di frontend.
-const MIDTRANS_CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || ''
-const MIDTRANS_IS_PRODUCTION =
-  String(import.meta.env.VITE_MIDTRANS_IS_PRODUCTION ?? 'false').toLowerCase() === 'true'
+// QR statis toko (keputusan + dosen; ganti Midtrans Snap).
+// Prioritas: Pengaturan admin (localStorage) -> VITE_QRIS_IMAGE_URL (build).
+// Midtrans dipertahankan nonaktif — lihat catatan di PaymentController BE.
+function qrisImageUrl(): string {
+  try {
+    const saved = window.localStorage.getItem('rigcraft-qris-image-url')
+    if (saved) return saved
+  } catch { /* abaikan */ }
+  return import.meta.env.VITE_QRIS_IMAGE_URL || ''
+}
 
-function loadSnapScript(): Promise<void> {
-  if (typeof window !== 'undefined' && (window as any).snap) return Promise.resolve()
+function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = MIDTRANS_IS_PRODUCTION
-      ? 'https://app.midtrans.com/snap/snap.js'
-      : 'https://app.sandbox.midtrans.com/snap/snap.js'
-    script.setAttribute('data-client-key', MIDTRANS_CLIENT_KEY)
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Gagal memuat Midtrans Snap.'))
-    document.body.appendChild(script)
+    if (file.size > 2 * 1024 * 1024) {
+      reject(new Error('Ukuran gambar maksimal 2MB.'))
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(new Error('Gagal membaca gambar.'))
+    reader.readAsDataURL(file)
   })
+}
+
+function QrPayPanel({ orderId, orderNumber, total }: { orderId: string; orderNumber: string; total: number }) {
+  const [fileName, setFileName] = useState('')
+  const [preview, setPreview] = useState('')
+  const [notice, setNotice] = useState('')
+  const [sending, setSending] = useState(false)
+  const qris = qrisImageUrl()
+
+  async function onFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setNotice('')
+    try {
+      const dataUrl = await readFileAsDataUrl(file)
+      setPreview(dataUrl)
+      setFileName(file.name)
+      ;(window as any).__proofDataUrl = dataUrl
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal membaca gambar.')
+    }
+  }
+
+  async function sendProof() {
+    const dataUrl: string = (window as any).__proofDataUrl || ''
+    if (!dataUrl) {
+      setNotice('Pilih foto bukti transfer dulu.')
+      return
+    }
+    setSending(true)
+    setNotice('')
+    try {
+      await ordersApi.uploadProof(orderId, dataUrl)
+      setNotice('Bukti terkirim. Admin akan memverifikasi, status berubah di Pesanan Saya.')
+      ;(window as any).__proofDataUrl = ''
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengirim bukti.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      <h2>Bayar via QRIS toko</h2>
+      {qris ? (
+        <img src={qris} alt="QRIS toko RigCraft" style={{ maxWidth: 260, width: '100%', borderRadius: 8 }} />
+      ) : (
+        <p>QRIS toko belum dipasang admin. Hubungi admin untuk nomor QRIS.</p>
+      )}
+      {orderNumber && (
+        <p>
+          Nomor pesanan: <strong>{orderNumber}</strong>
+        </p>
+      )}
+      {total > 0 && (
+        <p>
+          Total dibayar (pas, termasuk ongkir): <strong>{formatRupiah(total)}</strong>
+        </p>
+      )}
+      <p>
+        <small>Cantumkan nomor pesanan di berita transfer bila memungkinkan.</small>
+      </p>
+      <label>
+        Upload bukti transfer (JPG/PNG, maks 2MB)
+        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile} />
+      </label>
+      {fileName && (
+        <p>
+          <small>{fileName}</small>
+        </p>
+      )}
+      {preview && (
+        <img src={preview} alt="Pratinjau bukti transfer" style={{ maxWidth: 260, width: '100%', borderRadius: 8 }} />
+      )}
+      {notice && (
+        <p className="sf-form-notice" role="status">
+          {notice}
+        </p>
+      )}
+      <button className="sf-button" type="button" onClick={sendProof} disabled={sending}>
+        {sending ? 'Mengirim...' : 'Kirim bukti pembayaran'}
+      </button>
+    </section>
+  )
 }
 
 export default function Checkout() {
@@ -65,7 +155,6 @@ export default function Checkout() {
     orderId: string
     orderNumber: string
     total: number
-    snapToken?: string
   } | null>(null)
 
   const token = authApi.getToken()
@@ -152,8 +241,8 @@ export default function Checkout() {
           shippingCost,
         },
 
-        // Nilai ini dipertahankan agar kompatibel dengan backend saat ini.
-        paymentMethod: 'Midtrans Snap',
+        // QR statis (bukan Midtrans): user bayar manual lalu upload bukti.
+        paymentMethod: 'QR Statis',
 
         voucherCode: voucher?.code,
         customerName: fullName,
@@ -172,54 +261,10 @@ export default function Checkout() {
         data.totalAmount ?? data.total_amount ?? total,
       )
 
-      // Tanpa client key: JANGAN diam-diam fallback — beri tahu user.
-      // (Fallback diam inilah yang membuat kemarin "tidak ada Midtrans"
-      // padahal kode sudah benar: env belum terbaca build.)
-      if (!MIDTRANS_CLIENT_KEY) {
-        throw new Error(
-          'VITE_MIDTRANS_CLIENT_KEY belum terisi di deployment ini. Hubungi admin untuk mengisi env lalu redeploy.',
-        )
-      }
-
-      // Minta Snap token lalu buka popup Midtrans.
-      // Hasil akhir ditentukan webhook server (anti-tipu).
-      let snap: any
-      try {
-        snap = await ordersApi.snapToken(orderId)
-      } catch (err) {
-        throw new Error(
-          err instanceof Error
-            ? `Gagal membuat sesi pembayaran: ${err.message}`
-            : 'Gagal membuat sesi pembayaran.',
-        )
-      }
-      const snapToken: string = String(
-        (snap.data as any)?.snapToken ?? '',
-      )
-      if (!snapToken) throw new Error('Gagal membuat sesi pembayaran.')
-
-      await loadSnapScript().catch(() => {
-        throw new Error(
-          'Gagal memuat Midtrans Snap. Periksa koneksi lalu coba lagi.',
-        )
-      })
-      ;(window as any).snap.pay(snapToken, {
-        onSuccess: () => {
-          setDone({ orderId, orderNumber, total: totalAmount, snapToken })
-          clearCart()
-        },
-        onPending: () => {
-          setDone({ orderId, orderNumber, total: totalAmount, snapToken })
-          clearCart()
-        },
-        onError: () =>
-          setError('Pembayaran gagal. Silakan coba lagi atau pilih metode lain.'),
-        onClose: () =>
-          setError(
-            'Popup pembayaran ditutup. Pesanan tersimpan — buka lagi dari Pesanan Saya untuk membayar.',
-          ),
-      })
-      setDone({ orderId, orderNumber, total: totalAmount, snapToken })
+      // QR statis: tidak ada popup — order tercatat Menunggu Pembayaran,
+      // user bayar manual ke QR toko lalu upload bukti (di halaman sukses).
+      setDone({ orderId, orderNumber, total: totalAmount })
+      clearCart()
     } catch (err) {
       setError(
         err instanceof Error
@@ -254,8 +299,9 @@ export default function Checkout() {
           </p>
         )}
 
+        <QrPayPanel orderId={done.orderId} orderNumber={done.orderNumber} total={done.total} />
+
         <p>
-          Tim kami akan menghubungimu untuk detail pembayaran dan pengiriman.
           Kamu juga dapat memeriksa pesanan melalui halaman Pesanan Saya.
         </p>
 

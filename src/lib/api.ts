@@ -370,6 +370,13 @@ export const ordersApi = {
     })
   },
 
+  async uploadProof(id: string, proof: string) {
+    return request<{ success: boolean; message: string; data?: any }>(`/orders/${id}/proof`, {
+      method: 'POST',
+      body: JSON.stringify({ proof }),
+    })
+  },
+
   async getMyOrders() {
     return request<{ success: boolean; data: any[] }>('/orders')
   },
