@@ -355,6 +355,7 @@ export const ordersApi = {
     shippingDetails: { courier: string; address: string; shippingCost?: number }
     paymentMethod?: string
     voucherCode?: string
+    assemblyService?: boolean
     customerName?: string
     customerEmail?: string
   }) {

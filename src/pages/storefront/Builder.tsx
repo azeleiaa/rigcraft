@@ -662,7 +662,7 @@ export default function Builder() {
             <div className="sf-builder-warning" key={message}><StoreIcon name="spark" /> {message}</div>
           ))}
 
-          <p className="sf-builder-hint">Jasa rakit &amp; instalasi OS belum bisa dipesan online. Tanyakan lewat Konsultasi.</p>
+          <p className="sf-builder-hint">Jasa rakit &amp; instalasi OS bisa dipilih saat checkout.</p>
 
           <button className="sf-button sf-build-add" type="button" onClick={addBuild} disabled={!canAdd}>
             {added ? 'Build ditambahkan' : 'Tambah ke Keranjang'} <StoreIcon name="arrow" />

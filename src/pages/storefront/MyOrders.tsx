@@ -12,6 +12,7 @@ interface MyOrder {
   total: number
   status: string
   date: string
+  assemblyService: boolean
   items: Array<{ name: string; quantity: number }>
 }
 
@@ -23,6 +24,7 @@ function toMyOrder(o: any): MyOrder {
     total: moneyToNumber(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
     status: String(o.status ?? '-'),
     date: date ? new Date(String(date)).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-',
+    assemblyService: Boolean(o.assemblyService ?? o.assembly_service),
     items: Array.isArray(o.items)
       ? o.items.map((item: any) => ({
           name: String(item?.name ?? item?.productName ?? item?.product?.name ?? '-'),
@@ -185,6 +187,7 @@ export default function MyOrders() {
                     ))}
                     {order.items.length > 2 && <span>+{order.items.length - 2} lainnya</span>}
                     {order.items.length === 0 && <span>Tidak ada item</span>}
+                    {order.assemblyService && <span>+ Jasa rakit &amp; instalasi OS</span>}
                   </div>
 
                   <div className="sf-order-actions">

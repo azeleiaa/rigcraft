@@ -178,14 +178,6 @@ export default function Products() {
   const needsSocket = !isPrebuilt && ['CPU', 'Motherboard'].includes(draft.category)
   const needsRamType = !isPrebuilt && ['Motherboard', 'RAM'].includes(draft.category)
   const needsWattage = isPrebuilt || ['GPU', 'PSU'].includes(draft.category)
-  const selectedComponents = COMPONENT_SLOTS
-    .map((slot) => items.find((item) => item.id === draft.componentIds[slot.key]))
-    .filter((item): item is AdminProduct => Boolean(item))
-  const componentTotal = selectedComponents.reduce((sum, item) => sum + item.price, 0)
-
-  function useComponentPrice() {
-    setDraft({ ...draft, price: String(componentTotal) })
-  }
 
   function openCreate() {
     setEditing(null)
@@ -479,12 +471,6 @@ export default function Products() {
               <div className="form-section form-full">
                 <h3>Spesifikasi prebuilt</h3>
                 <p>Pilih komponen dari katalog sparepart — spesifikasi terisi otomatis. Bisa juga diketik manual.</p>
-                {componentTotal > 0 && (
-                  <div className="component-total">
-                    <span>Total komponen terpilih: <strong>{formatRupiah(componentTotal)}</strong> <small>(belum termasuk jasa rakit)</small></span>
-                    <button className="btn btn-outline" type="button" onClick={useComponentPrice}>Isi harga dari komponen</button>
-                  </div>
-                )}
               </div>
             )}
             {isPrebuilt && (

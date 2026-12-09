@@ -24,6 +24,7 @@ export interface OrderView {
   total: number
   status: string
   proof: string
+  assemblyService: boolean
 }
 
 export function moneyToNumber(raw: unknown): number {
@@ -47,6 +48,8 @@ export function orderView(o: any): OrderView {
         ? names[0]
         : `${names[0]} +${names.length - 1} lainnya`
   const directCustomer = typeof o.customer === 'string' ? o.customer : ''
+  const assemblyService = Boolean(o.assemblyService ?? o.assembly_service)
+  const productWithService = assemblyService ? `${product} • Jasa Rakit` : product
 
   // Backend mengirim total sebagai string "Rp ..." dan id sebagai orderNumber
   const number = String(o.orderNumber ?? o.order_number ?? o.number ?? id)
@@ -54,10 +57,11 @@ export function orderView(o: any): OrderView {
     id,
     number,
     customer: String(o.customerName ?? o.customer_name ?? o.user?.name ?? directCustomer ?? o.customer?.name ?? '-'),
-    product,
+    product: productWithService,
     date: formatDate(o.created_at ?? o.createdAt ?? o.date),
     total: moneyToNumber(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
     status: String(o.status ?? '-'),
     proof: typeof o.paymentProof === 'string' ? o.paymentProof : '',
+    assemblyService,
   }
 }

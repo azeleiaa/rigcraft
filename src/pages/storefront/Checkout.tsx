@@ -24,6 +24,9 @@ const shippingOptions = [
   },
 ]
 
+// Biaya jasa rakit + instalasi OS. Harus sama dengan ASSEMBLY_FEE di OrderController.php.
+const ASSEMBLY_FEE = 250000
+
 // QR statis toko (keputusan + dosen; ganti Midtrans Snap).
 // Prioritas: Pengaturan admin (localStorage) -> VITE_QRIS_IMAGE_URL (build).
 // Midtrans dipertahankan nonaktif — lihat catatan di PaymentController BE.
@@ -103,7 +106,7 @@ function QrPayPanel({ orderId, orderNumber, total }: { orderId: string; orderNum
       )}
       {total > 0 && (
         <p>
-          Total dibayar (pas, termasuk ongkir): <strong>{formatRupiah(total)}</strong>
+          Total dibayar (pas, sesuai rincian): <strong>{formatRupiah(total)}</strong>
         </p>
       )}
       <p>
@@ -145,6 +148,7 @@ export default function Checkout() {
   } = useStoreCart()
 
   const [shippingIndex, setShippingIndex] = useState(0)
+  const [assemblyService, setAssemblyService] = useState(false)
   const [couponInput, setCouponInput] = useState('')
   const [couponMessage, setCouponMessage] = useState('')
   const [applying, setApplying] = useState(false)
@@ -161,12 +165,16 @@ export default function Checkout() {
   const user: any = authApi.getUser()
 
   const blocked = items.filter((item) => !isOrderable(item.product))
+  const hasComponents = items.some(
+    (item) => (item.product as { type?: string }).type !== 'prebuilt_pc',
+  )
+  const assemblyFee = hasComponents && assemblyService ? ASSEMBLY_FEE : 0
   const discount = voucher?.discount ?? 0
   const shippingCost =
     subtotal >= 1500000 ? 0 : shippingOptions[shippingIndex].price
-  // Total yang dibayar via Midtrans: produk - voucher + ongkir resmi.
-  // Backend memvalidasi ulang ongkir (hanya 0/25000/35000/50000).
-  const total = subtotal - discount + shippingCost
+  // Total yang dibayar via QR statis: produk - voucher + ongkir resmi + jasa rakit opsional.
+  // Backend memvalidasi ulang ongkir (hanya 0/25000/35000/50000) dan biaya rakit.
+  const total = subtotal - discount + shippingCost + assemblyFee
   const shippingLabel = shippingOptions[shippingIndex].name
 
   async function applyCoupon() {
@@ -243,6 +251,9 @@ export default function Checkout() {
 
         // QR statis (bukan Midtrans): user bayar manual lalu upload bukti.
         paymentMethod: 'QR Statis',
+
+        // Jasa rakit opsional; backend menghitung ulang biayanya.
+        assemblyService: hasComponents && assemblyService,
 
         voucherCode: voucher?.code,
         customerName: fullName,
@@ -522,6 +533,62 @@ export default function Checkout() {
                 ))}
               </div>
             </section>
+
+            {hasComponents && (
+              <section className="sf-form-panel">
+                <div className="sf-form-panel-heading">
+                  <h2>Jasa Perakitan</h2>
+                  <span>03</span>
+                </div>
+
+                <div className="sf-choice-list">
+                  <label
+                    className={`sf-choice-row ${
+                      assemblyService ? 'is-selected' : ''
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="assembly"
+                      checked={assemblyService}
+                      onChange={() => setAssemblyService(true)}
+                    />
+
+                    <span className="sf-choice-copy">
+                      <strong>Ya, rakitkan PC saya</strong>
+                      <small>
+                        Dirakit teknisi RigCraft + instalasi OS + stress test
+                        24 jam sebelum dikirim.
+                      </small>
+                    </span>
+
+                    <b>{formatRupiah(ASSEMBLY_FEE)}</b>
+                  </label>
+
+                  <label
+                    className={`sf-choice-row ${
+                      !assemblyService ? 'is-selected' : ''
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="assembly"
+                      checked={!assemblyService}
+                      onChange={() => setAssemblyService(false)}
+                    />
+
+                    <span className="sf-choice-copy">
+                      <strong>Tidak, saya rakit sendiri</strong>
+                      <small>
+                        Komponen dikirim terpisah tanpa biaya jasa rakit.
+                      </small>
+                    </span>
+
+                    <b>Rp 0</b>
+                  </label>
+                </div>
+              </section>
+            )}
           </div>
 
           <aside className="sf-order-summary sf-checkout-summary">
@@ -557,6 +624,15 @@ export default function Checkout() {
                 {shippingCost === 0 ? 'GRATIS' : formatRupiah(shippingCost)}
               </strong>
             </p>
+
+            {hasComponents && (
+              <p>
+                <span>Jasa Rakit &amp; Instalasi OS</span>
+                <strong>
+                  {assemblyService ? formatRupiah(assemblyFee) : 'Tidak dipilih'}
+                </strong>
+              </p>
+            )}
 
             <div className="sf-summary-divider" />
 
