@@ -407,6 +407,15 @@ export const reviewsApi = {
 }
 
 // -------------------------------------------------------------
+// Store Profile (public)
+// -------------------------------------------------------------
+export const settingsApi = {
+  async get() {
+    return request<{ success: boolean; data: any }>('/settings')
+  },
+}
+
+// -------------------------------------------------------------
 // Admin Dashboard & Management (FR-002, FR-007)
 // -------------------------------------------------------------
 export const adminApi = {
@@ -455,6 +464,13 @@ export const adminApi = {
     return request<{ success: boolean; message: string; data: any }>(`/admin/orders/${id}`, {
       method: 'PUT',
       body: JSON.stringify({ status }),
+    })
+  },
+
+  async updateSettings(settings: any) {
+    return request<{ success: boolean; message: string; data: any }>('/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
     })
   },
 

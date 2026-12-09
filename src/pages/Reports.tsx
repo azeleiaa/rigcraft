@@ -1,11 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { adminApi } from '../lib/api'
-import { moneyToNumber, parseNumber } from '../lib/adminMapper'
+import { moneyToNumber } from '../lib/adminMapper'
 import { formatRupiah } from '../storefront/data'
 import { Icon, PanelHeader } from '../components/DashboardUI'
 import { downloadPdf } from '../lib/pdf'
-
-const PAYMENT_COLORS = ['#00E5FF', '#A855F7', '#EC4899', '#3B82F6', '#F59E0B', '#10B981']
 
 interface MonthPoint {
   key: string
@@ -14,118 +12,81 @@ interface MonthPoint {
   value: number
 }
 
-interface PaymentRow {
-  name: string
-  count: number
-  percentage: number
-  color: string
-}
-
 interface ProductPerformance {
   name: string
   units: number
   revenue: number
 }
 
-// 6 bulan terakhir (termasuk bulan berjalan), urut dari yang paling lama.
-function lastSixMonths(): MonthPoint[] {
+function monthValue(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+function currentMonthValue(offset = 0): string {
   const now = new Date()
-  return Array.from({ length: 6 }, (_, index) => {
-    const date = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1)
-    return {
-      key: `${date.getFullYear()}-${date.getMonth()}`,
-      label: date.toLocaleDateString('id-ID', { month: 'short' }),
-      year: date.getFullYear(),
+  return monthValue(new Date(now.getFullYear(), now.getMonth() + offset, 1))
+}
+
+function monthLabel(date: Date, withYear = false): string {
+  const month = date.toLocaleDateString('id-ID', { month: 'short' })
+  return withYear ? `${month} ${String(date.getFullYear()).slice(-2)}` : month
+}
+
+// Daftar bulan dalam rentang terpilih, urut dari paling lama.
+function buildMonths(start: string, end: string): MonthPoint[] {
+  const [startYear, startMonth] = start.split('-').map(Number)
+  const [endYear, endMonth] = end.split('-').map(Number)
+  if (!startYear || !endYear) return []
+  const cursor = new Date(startYear, startMonth - 1, 1)
+  const last = new Date(endYear, endMonth - 1, 1)
+  const spansYears = startYear !== endYear
+  const months: MonthPoint[] = []
+  while (cursor <= last && months.length < 36) {
+    months.push({
+      key: monthValue(cursor),
+      label: monthLabel(cursor, spansYears),
+      year: cursor.getFullYear(),
       value: 0,
-    }
-  })
+    })
+    cursor.setMonth(cursor.getMonth() + 1)
+  }
+  return months
 }
 
 function isCancelled(order: any) {
   return /dibatalkan/i.test(String(order?.status ?? ''))
 }
 
+function orderMonthKey(order: any): string | null {
+  const rawDate = order.created_at ?? order.createdAt ?? order.date
+  if (!rawDate) return null
+  const date = new Date(String(rawDate))
+  if (Number.isNaN(date.getTime())) return null
+  return monthValue(date)
+}
+
+function normalizeName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
 export default function Reports() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [revenue, setRevenue] = useState(0)
-  const [orderCount, setOrderCount] = useState(0)
-  const [months, setMonths] = useState<MonthPoint[]>(lastSixMonths)
-  const [methods, setMethods] = useState<PaymentRow[]>([])
-  const [performance, setPerformance] = useState<ProductPerformance[]>([])
+  const [orders, setOrders] = useState<any[]>([])
+  const [products, setProducts] = useState<any[]>([])
+  const [startMonth, setStartMonth] = useState(currentMonthValue(-5))
+  const [endMonth, setEndMonth] = useState(currentMonthValue())
 
   async function load() {
     setLoading(true)
     setError('')
     try {
-      const [statsRes, ordersRes] = await Promise.all([
-        adminApi.getStats(),
+      const [ordersRes, productsRes] = await Promise.all([
         adminApi.getOrders(),
+        adminApi.getProducts(),
       ])
-
-      const statsData: any = (statsRes as any)?.data ?? statsRes
-      const stats: any[] = Array.isArray(statsData?.stats) ? statsData.stats : []
-      const orders: any[] = Array.isArray(ordersRes?.data) ? ordersRes.data : []
-
-      const revenueStat = stats.find((stat) => /pendapatan|revenue|omzet|penjualan/i.test(String(stat?.label ?? '')))
-      const ordersStat = stats.find((stat) => /pesanan|orders?\b/i.test(String(stat?.label ?? '')))
-
-      // Pendapatan: pakai `raw` dari stats agar tidak kehilangan presisi.
-      const totalRevenue = revenueStat ? parseNumber(revenueStat.raw ?? revenueStat.value) : 0
-      const totalOrders = ordersStat ? parseNumber(ordersStat.raw ?? ordersStat.value) : 0
-
-      // Grafik 6 bulan terakhir dari created_at, lewati pesanan yang dibatalkan.
-      const chart = lastSixMonths()
-      const chartByKey = new Map(chart.map((month) => [month.key, month]))
-      for (const order of orders) {
-        if (isCancelled(order)) continue
-        const rawDate = order.created_at ?? order.createdAt ?? order.date
-        if (!rawDate) continue
-        const date = new Date(String(rawDate))
-        if (Number.isNaN(date.getTime())) continue
-        const month = chartByKey.get(`${date.getFullYear()}-${date.getMonth()}`)
-        if (!month) continue
-        month.value += moneyToNumber(order.totalAmount ?? order.total_amount ?? order.total ?? 0)
-      }
-
-      // Metode pembayaran: hitung apa adanya dari field paymentMethod.
-      const methodCounts = new Map<string, number>()
-      for (const order of orders) {
-        if (isCancelled(order)) continue
-        const name = String(order.paymentMethod ?? order.payment_method ?? '').trim() || 'Tidak dicatat'
-        methodCounts.set(name, (methodCounts.get(name) ?? 0) + 1)
-      }
-      const methodTotal = [...methodCounts.values()].reduce((sum, count) => sum + count, 0)
-      const paymentRows = [...methodCounts.entries()]
-        .map(([name, count], index) => ({
-          name,
-          count,
-          percentage: methodTotal ? Math.round((count / methodTotal) * 100) : 0,
-          color: PAYMENT_COLORS[index % PAYMENT_COLORS.length],
-        }))
-        .sort((a, b) => b.count - a.count)
-
-      // Performa produk: agregasi items[] (unit terjual + pendapatan).
-      const productMap = new Map<string, ProductPerformance>()
-      for (const order of orders) {
-        if (isCancelled(order)) continue
-        const items: any[] = Array.isArray(order.items) ? order.items : []
-        for (const item of items) {
-          const name = String(item?.name ?? item?.productName ?? item?.product?.name ?? 'Tanpa nama')
-          const quantity = Number(item?.quantity ?? 1) || 1
-          const price = moneyToNumber(item?.priceAtPurchase ?? item?.price_at_purchase ?? item?.price ?? item?.product?.price ?? 0)
-          const entry = productMap.get(name) ?? { name, units: 0, revenue: 0 }
-          entry.units += quantity
-          entry.revenue += price * quantity
-          productMap.set(name, entry)
-        }
-      }
-
-      setRevenue(totalRevenue)
-      setOrderCount(totalOrders)
-      setMonths(chart)
-      setMethods(paymentRows)
-      setPerformance([...productMap.values()].sort((a, b) => b.revenue - a.revenue))
+      setOrders(Array.isArray(ordersRes?.data) ? ordersRes.data : [])
+      setProducts(Array.isArray(productsRes?.data) ? productsRes.data : [])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat laporan.')
     } finally {
@@ -135,19 +96,100 @@ export default function Reports() {
 
   useEffect(() => { load() }, [])
 
+  const months = useMemo(() => buildMonths(startMonth, endMonth), [startMonth, endMonth])
+
+  const rangeOrders = useMemo(() => {
+    const start = months[0]?.key ?? startMonth
+    const end = months[months.length - 1]?.key ?? endMonth
+    return orders.filter((order) => {
+      if (isCancelled(order)) return false
+      const key = orderMonthKey(order)
+      return key !== null && key >= start && key <= end
+    })
+  }, [orders, months, startMonth, endMonth])
+
+  const revenue = useMemo(
+    () => rangeOrders.reduce((sum, order) => sum + moneyToNumber(order.totalAmount ?? order.total_amount ?? order.total ?? 0), 0),
+    [rangeOrders],
+  )
+  const orderCount = rangeOrders.length
   const average = orderCount > 0 ? Math.round(revenue / orderCount) : 0
-  const highestMonth = Math.max(1, ...months.map((month) => month.value))
-  const lastMonth = months[months.length - 1]
-  const periodLabel = months.length
-    ? months[0].year === lastMonth.year
-      ? `${months[0].label} – ${lastMonth.label} ${lastMonth.year}`
-      : `${months[0].label} ${months[0].year} – ${lastMonth.label} ${lastMonth.year}`
+
+  const chartMonths = useMemo(() => {
+    const chart = months.map((month) => ({ ...month }))
+    const byKey = new Map(chart.map((month) => [month.key, month]))
+    for (const order of rangeOrders) {
+      const key = orderMonthKey(order)
+      const month = key ? byKey.get(key) : null
+      if (month) month.value += moneyToNumber(order.totalAmount ?? order.total_amount ?? order.total ?? 0)
+    }
+    return chart
+  }, [months, rangeOrders])
+
+  // Produk hanya dihitung bila masih ada di katalog/prebuilt saat ini.
+  const { performance, skippedItems } = useMemo(() => {
+    const byId = new Map<string, string>()
+    const byName = new Map<string, string>()
+    for (const product of products) {
+      const id = String(product._id ?? product.id ?? '')
+      const name = String(product.name ?? '').trim()
+      if (!name) continue
+      if (id) byId.set(id, name)
+      byName.set(normalizeName(name), name)
+    }
+
+    const map = new Map<string, ProductPerformance>()
+    let skipped = 0
+    for (const order of rangeOrders) {
+      const items: any[] = Array.isArray(order.items) ? order.items : []
+      for (const item of items) {
+        const id = String(item?.productId ?? item?.product_id ?? '')
+        const rawName = String(item?.name ?? item?.productName ?? item?.product?.name ?? '')
+        const currentName = (id && byId.get(id)) || (rawName && byName.get(normalizeName(rawName))) || ''
+        if (!currentName) {
+          skipped += 1
+          continue
+        }
+        const quantity = Number(item?.quantity ?? 1) || 1
+        const price = moneyToNumber(item?.priceAtPurchase ?? item?.price_at_purchase ?? item?.price ?? item?.product?.price ?? 0)
+        const entry = map.get(currentName) ?? { name: currentName, units: 0, revenue: 0 }
+        entry.units += quantity
+        entry.revenue += price * quantity
+        map.set(currentName, entry)
+      }
+    }
+    return {
+      performance: [...map.values()].sort((a, b) => b.revenue - a.revenue),
+      skippedItems: skipped,
+    }
+  }, [rangeOrders, products])
+
+  const highestMonth = Math.max(1, ...chartMonths.map((month) => month.value))
+  const lastMonth = chartMonths[chartMonths.length - 1]
+  const firstMonth = chartMonths[0]
+  const periodLabel = firstMonth && lastMonth
+    ? firstMonth.key === lastMonth.key
+      ? `${firstMonth.label} ${firstMonth.year}`
+      : firstMonth.year === lastMonth.year
+        ? `${firstMonth.label} – ${lastMonth.label} ${lastMonth.year}`
+        : `${firstMonth.label} ${firstMonth.year} – ${lastMonth.label} ${lastMonth.year}`
     : '-'
-  const popular = methods.length ? methods.reduce((a, b) => (a.percentage >= b.percentage ? a : b)) : null
+
+  function changeStart(value: string) {
+    if (!value) return
+    setStartMonth(value)
+    if (value > endMonth) setEndMonth(value)
+  }
+
+  function changeEnd(value: string) {
+    if (!value) return
+    setEndMonth(value)
+    if (value < startMonth) setStartMonth(value)
+  }
 
   function exportPdf() {
     downloadPdf({
-      filename: 'rigcraft-laporan.pdf',
+      filename: `rigcraft-laporan-${startMonth}-${endMonth}.pdf`,
       title: 'Laporan Penjualan',
       metaLines: [`Periode: ${periodLabel}`, `Total pendapatan ${formatRupiah(revenue)}  •  ${orderCount} pesanan`],
       tables: [
@@ -164,16 +206,8 @@ export default function Reports() {
         {
           heading: 'Pendapatan per bulan',
           head: ['Bulan', 'Pendapatan (Rp)'],
-          body: months.map((month) => [`${month.label} ${month.year}`, formatRupiah(month.value)]),
+          body: chartMonths.map((month) => [`${month.label} ${month.year}`, formatRupiah(month.value)]),
           aligns: ['left', 'right'],
-        },
-        {
-          heading: 'Metode pembayaran',
-          head: ['Metode pembayaran', 'Transaksi', 'Persentase (%)'],
-          body: methods.length
-            ? methods.map((method) => [method.name, method.count, `${method.percentage}%`])
-            : [['Belum ada data', '-', '-']],
-          aligns: ['left', 'right', 'right'],
         },
         {
           heading: 'Performa produk',
@@ -211,9 +245,17 @@ export default function Reports() {
       <div className="page-toolbar report-toolbar">
         <p className="eyebrow">PERIODE LAPORAN</p>
 
-        <span className="btn btn-outline">
-          <Icon name="calendar" /> {periodLabel}
-        </span>
+        <div className="report-range">
+          <label>
+            <span>Dari</span>
+            <input type="month" value={startMonth} max={endMonth} onChange={(event) => changeStart(event.target.value)} />
+          </label>
+          <span className="report-range-dash">–</span>
+          <label>
+            <span>Sampai</span>
+            <input type="month" value={endMonth} min={startMonth} onChange={(event) => changeEnd(event.target.value)} />
+          </label>
+        </div>
 
         <button className="btn btn-primary" type="button" onClick={exportPdf}>
           <Icon name="download" /> Unduh PDF
@@ -226,73 +268,57 @@ export default function Reports() {
           <p className="stat-card-value">{formatRupiah(revenue)}</p>
         </article>
         <article className="stat-card">
+          <p className="stat-card-label">TOTAL PESANAN</p>
+          <p className="stat-card-value">{orderCount}</p>
+        </article>
+        <article className="stat-card">
           <p className="stat-card-label">RATA-RATA PER PESANAN</p>
           <p className="stat-card-value">{formatRupiah(average)}</p>
         </article>
       </section>
 
-      <div className="content-grid-equal">
-        <section className="card">
-          <PanelHeader title="Pertumbuhan pendapatan" note="Pendapatan per bulan (6 bulan terakhir)" />
+      <section className="card">
+        <PanelHeader title="Pertumbuhan pendapatan" note={`Pendapatan per bulan (${periodLabel})`} />
 
-          <div className="report-chart-legend">
-            <span><i /> Pendapatan</span>
-            <strong>
-              Rp {(lastMonth.value / 1_000_000).toFixed(1).replace('.', ',')} jt
-              <small>{lastMonth.label} {lastMonth.year}</small>
-            </strong>
-          </div>
+        <div className="report-chart-legend">
+          <span><i /> Pendapatan</span>
+          <strong>
+            {lastMonth ? `Rp ${(lastMonth.value / 1_000_000).toFixed(1).replace('.', ',')} jt` : '-'}
+            {lastMonth && <small>{lastMonth.label} {lastMonth.year}</small>}
+          </strong>
+        </div>
 
-          {months.some((month) => month.value > 0) ? (
-            <div className="bar-chart month-chart report-chart" role="img" aria-label="Grafik pendapatan 6 bulan terakhir">
-              {months.map((month, index) => (
+        {chartMonths.some((month) => month.value > 0) ? (
+          <div className="table-scroll">
+            <div
+              className="bar-chart month-chart report-chart"
+              role="img"
+              aria-label={`Grafik pendapatan ${periodLabel}`}
+              style={{ minWidth: Math.max(chartMonths.length * 64, 320) }}
+            >
+              {chartMonths.map((month, index) => (
                 <div className="bar-chart-item" key={month.key}>
                   <span className="bar-chart-value">{Math.round(month.value / 1_000_000)} jt</span>
                   <div
-                    className={`bar-chart-bar ${index === months.length - 1 ? 'is-current' : ''}`}
+                    className={`bar-chart-bar ${index === chartMonths.length - 1 ? 'is-current' : ''}`}
                     style={{ height: `${(month.value / highestMonth) * 100}%` }}
                   />
                   <span className="bar-chart-label">{month.label}</span>
                 </div>
               ))}
             </div>
-          ) : (
-            <p className="intro-copy">Belum ada data pendapatan.</p>
-          )}
-        </section>
-
-        <section className="card">
-          <PanelHeader title="Metode pembayaran" note="Distribusi transaksi berdasarkan metode" />
-
-          <div className="payment-list">
-            {methods.length ? (
-              methods.map((method) => (
-                <div className="payment-item" key={method.name}>
-                  <div className="payment-item-header">
-                    <span className="payment-item-label">{method.name}</span>
-                    <span className="payment-item-value">{method.percentage}%</span>
-                  </div>
-                  <div className="payment-bar">
-                    <div className="payment-bar-fill" style={{ width: `${method.percentage}%`, background: method.color }} />
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="intro-copy">Belum ada data pembayaran.</p>
-            )}
           </div>
-
-          {popular && (
-            <div className="payment-footnote">
-              <span>Metode paling populer</span>
-              <strong>{popular.name} <b>{popular.percentage}%</b></strong>
-            </div>
-          )}
-        </section>
-      </div>
+        ) : (
+          <p className="intro-copy">Belum ada data pendapatan pada periode ini.</p>
+        )}
+      </section>
 
       <section className="card">
-        <PanelHeader title="Performa produk" note="Produk dengan kontribusi penjualan tertinggi" />
+        <PanelHeader title="Performa produk" note="Produk katalog & prebuilt dengan kontribusi penjualan tertinggi" />
+
+        {skippedItems > 0 && (
+          <p className="intro-copy">{skippedItems} item lama tidak lagi ada di katalog/prebuilt sehingga tidak dihitung.</p>
+        )}
 
         <div className="table-scroll">
           <table className="data-table">
@@ -315,7 +341,7 @@ export default function Reports() {
                 ))
               ) : (
                 <tr>
-                  <td className="empty-state" colSpan={3}>Belum ada data penjualan.</td>
+                  <td className="empty-state" colSpan={3}>Belum ada penjualan produk katalog/prebuilt pada periode ini.</td>
                 </tr>
               )}
             </tbody>

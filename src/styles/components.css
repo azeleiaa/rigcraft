@@ -265,6 +265,24 @@ input[type="checkbox"] {
   border-radius: var(--radius);
 }
 
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0 6px;
+}
+
+.table-toolbar .toolbar-search {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.table-toolbar > .btn {
+  flex: 0 0 auto;
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -509,6 +527,41 @@ input[type="checkbox"] {
   color: var(--text-muted);
   font-family: var(--font-body);
   font-size: 13px;
+}
+
+.sf-empty-cart,
+.sf-empty-results {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.sf-empty-cart > .sf-icon,
+.sf-empty-results > .sf-icon {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 2px;
+  color: var(--text-muted);
+}
+
+.sf-empty-cart h2,
+.sf-empty-results h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 3vw, 26px);
+  letter-spacing: 0.02em;
+}
+
+.sf-empty-cart p,
+.sf-empty-results p {
+  margin: 0;
+  max-width: 52ch;
+  line-height: 1.65;
+}
+
+.sf-empty-cart .sf-button,
+.sf-empty-results .sf-button {
+  margin-top: 8px;
 }
 
 /* --------------------------------------------------------------------------

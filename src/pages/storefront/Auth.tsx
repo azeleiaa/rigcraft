@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { StoreIcon } from '../../storefront/StorefrontUI'
 import { authApi } from '../../lib/api'
-import { defaultStoreSettings, loadStoreSettings, whatsappLink } from '../../lib/storeSettings'
+import { whatsappLink } from '../../lib/storeSettings'
+import { useStoreSettings } from '../../lib/useStoreSettings'
 
 export default function Auth() {
   const location = useLocation()
@@ -13,7 +14,8 @@ export default function Auth() {
   const [remember, setRemember] = useState(true)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
-  const storePhone = loadStoreSettings()?.phone ?? defaultStoreSettings.phone
+  const store = useStoreSettings()
+  const storePhone = store.phone
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { authApi, cartApi, voucherApi } from '../lib/api'
-import { loadStoreSettings } from '../lib/storeSettings'
+import { useStoreSettings } from '../lib/useStoreSettings'
 import type { StoreProduct } from './data'
 import './storefront.css'
 
@@ -155,20 +155,25 @@ function StoreHeader() {
 }
 
 function StoreFooter() {
-  const settings = loadStoreSettings()
-  const brandName = settings?.name?.trim() || ''
-  const email = settings?.email?.trim() || 'support@rigcraft.co.id'
-  const phone = settings?.phone?.trim() || '+62 812-3456-7890'
-  const address = settings?.address?.trim() || 'RigCraft HQ, Ruko Mangga Dua Mall No. 42, Jakarta Pusat, DKI Jakarta'
+  const settings = useStoreSettings()
+  const brandName = settings.name.trim() || 'RigCraft'
+  const email = settings.email.trim()
+  const phone = settings.phone.trim()
+  const address = settings.address.trim()
+  const socialLinks = [
+    { label: 'Instagram', short: 'ig', href: settings.instagram.trim() },
+    { label: 'YouTube', short: 'yt', href: settings.youtube.trim() },
+    { label: 'X', short: 'x', href: settings.x.trim() },
+  ].filter((link) => link.href)
 
   return (
     <footer className="sf-footer">
       <div className="sf-footer-main">
-        <div className="sf-footer-brand"><Link className="sf-brand" to="/"><BrandMark /><span>{brandName || <>Rig<span>Craft</span></>}</span></Link><p>Premium gaming rigs dan hardware komputer yang dirakit di Jakarta, Indonesia. Built by gamers for ultimate gamers.</p><div className="sf-social-links"><a href="https://instagram.com" aria-label="Instagram">ig</a><a href="https://youtube.com" aria-label="YouTube">yt</a><a href="https://x.com" aria-label="X">x</a></div></div>
-        <div className="sf-footer-column"><h2>Hubungi Kami</h2><p>{address}</p><a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a><a href={`mailto:${email}`}>{email}</a></div>
-        <div className="sf-footer-column"><h2>Metode Pembayaran</h2><div className="sf-payment-tags">{['BCA', 'Mandiri', 'QRIS', 'Kredivo', 'GoPay', 'ShopeePay'].map((item) => <span key={item}>{item}</span>)}</div><h2 className="sf-footer-subheading">Pengiriman</h2><div className="sf-payment-tags"><span>JNE</span><span>SiCepat</span><span>GoSend</span><span>J&amp;T</span></div></div>
+        <div className="sf-footer-brand"><Link className="sf-brand" to="/"><BrandMark /><span>{brandName.endsWith('Craft') ? <>{brandName.slice(0, -5)}<span>Craft</span></> : brandName}</span></Link><p>{settings.tagline}</p>{socialLinks.length > 0 && <div className="sf-social-links">{socialLinks.map((link) => <a href={link.href} target="_blank" rel="noreferrer" aria-label={link.label} key={link.label}>{link.short}</a>)}</div>}</div>
+        <div className="sf-footer-column"><h2>Hubungi Kami</h2><p>{address}</p>{phone && <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>}{email && <a href={`mailto:${email}`}>{email}</a>}</div>
+        <div className="sf-footer-column"><h2>Metode Pembayaran</h2><div className="sf-payment-tags">{settings.paymentMethods.map((item) => <span key={item}>{item}</span>)}</div><h2 className="sf-footer-subheading">Pengiriman</h2><div className="sf-payment-tags">{settings.shippingCouriers.map((item) => <span key={item}>{item}</span>)}</div></div>
       </div>
-      <div className="sf-footer-bottom"><span>© 2026 RigCraft Indonesia. Hak Cipta Dilindungi.</span><div><Link to="/tentang">Terms of Service</Link><Link to="/tentang">Privacy Policy</Link><Link to="/tentang">Warranty Guide</Link></div></div>
+      <div className="sf-footer-bottom"><span>© {new Date().getFullYear()} {brandName} Indonesia. Hak Cipta Dilindungi.</span><div><Link to="/tentang">Terms of Service</Link><Link to="/tentang">Privacy Policy</Link><Link to="/tentang">Warranty Guide</Link></div></div>
     </footer>
   )
 }
