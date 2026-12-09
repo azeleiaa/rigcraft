@@ -180,7 +180,7 @@ export default function Checkout() {
   const assemblyFee = hasComponents && assemblyService ? ASSEMBLY_FEE : 0
 
   const provinceData = useMemo(
-    () => indonesiaRegions.find((item) => item.name === province),
+    () => indonesiaRegions.find((item) => item.id === province),
     [province],
   )
   const cityOptions = provinceData?.cities ?? []
@@ -237,9 +237,21 @@ export default function Checkout() {
     const fullName = String(form.get('fullName') ?? '').trim()
     const phone = String(form.get('phone') ?? '').trim()
     const street = String(form.get('address') ?? '').trim()
-    const province = String(form.get('province') ?? '').trim()
+    const provinceName = (provinceData?.name ?? '')
+      .replace(/^Dki /, 'DKI ')
+      .replace(/^Di /, 'DI ')
     const city = String(form.get('city') ?? '').trim()
     const postal = String(form.get('postal') ?? '').trim()
+
+    if (!provinceName) {
+      setError('Pilih provinsi pengiriman dulu.')
+      return
+    }
+
+    if (!city) {
+      setError('Pilih kota/kabupaten pengiriman dulu.')
+      return
+    }
 
     if (!/^08\d{9,12}$/.test(phone)) {
       setError('Nomor telepon tidak valid. Gunakan format Indonesia, contoh: 081234567890.')
@@ -251,7 +263,7 @@ export default function Checkout() {
       return
     }
 
-    const address = `${fullName} (${phone}) — ${street}, ${city}, ${province} ${postal}`
+    const address = `${fullName} (${phone}) — ${street}, ${city}, ${provinceName} ${postal}`
 
     setSubmitting(true)
 
@@ -473,7 +485,7 @@ export default function Checkout() {
                   >
                     <option value="">Pilih provinsi</option>
                     {indonesiaRegions.map((item) => (
-                      <option key={item.id} value={item.name}>
+                      <option key={item.id} value={item.id}>
                         {item.name.replace(/^Dki /, 'DKI ').replace(/^Di /, 'DI ')}
                       </option>
                     ))}
