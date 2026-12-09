@@ -41,6 +41,68 @@ function isCaseFanProduct(product: MappedProduct) {
   return /(FAN\s*CASING|CASING\s*FAN|CASE\s*FAN|FAN\s*CASE|CASING\s*LAMPU|CASE\s*LAMPU|LAMPU\s*CASING)/.test(name)
 }
 
+function QuantityStepper({
+  value,
+  max,
+  label,
+  onChange,
+}: {
+  value: number
+  max: number
+  label: string
+  onChange: (next: number) => void
+}) {
+  return (
+    <div
+      className="sf-cooling-quantity"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        marginTop: '8px',
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`Kurangi jumlah ${label}`}
+        disabled={value <= 1}
+        onClick={() => onChange(Math.max(1, value - 1))}
+        style={{
+          width: '30px',
+          height: '30px',
+          border: '1px solid var(--sf-border, #444)',
+          borderRadius: '4px',
+          cursor: value <= 1 ? 'not-allowed' : 'pointer',
+          opacity: value <= 1 ? 0.5 : 1,
+        }}
+      >
+        −
+      </button>
+
+      <strong aria-live="polite" style={{ minWidth: '20px', textAlign: 'center' }}>
+        {value}
+      </strong>
+
+      <button
+        type="button"
+        aria-label={`Tambah jumlah ${label}`}
+        disabled={value >= max}
+        onClick={() => onChange(Math.min(max, value + 1))}
+        style={{
+          width: '30px',
+          height: '30px',
+          border: '1px solid var(--sf-border, #444)',
+          borderRadius: '4px',
+          cursor: value >= max ? 'not-allowed' : 'pointer',
+          opacity: value >= max ? 0.5 : 1,
+        }}
+      >
+        +
+      </button>
+    </div>
+  )
+}
+
 function specOf(product?: MappedProduct): Record<string, any> {
   return (product?.raw?.specs ?? {}) as Record<string, any>
 }
@@ -278,6 +340,7 @@ export default function Builder() {
   const [added, setAdded] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const [caseFanQty, setCaseFanQty] = useState(1)
+  const [ramQty, setRamQty] = useState(1)
   const { addToCart } = useStoreCart()
   const navigate = useNavigate()
 
@@ -392,9 +455,23 @@ export default function Builder() {
   const selectedCount = availableRequiredSlots.filter((slot) => picked[slot.id]).length
   const maxCaseFanQty = Math.max(1, Math.min(99, Number(picked.casefan?.stock ?? 1)))
   const effectiveCaseFanQty = Math.min(caseFanQty, maxCaseFanQty)
+  const maxRamQty = Math.max(1, Math.min(99, Number(picked.ram?.stock ?? 1)))
+  const effectiveRamQty = Math.min(ramQty, maxRamQty)
+
+  function slotQuantity(slotId: string) {
+    if (slotId === 'ram') return effectiveRamQty
+    if (slotId === 'casefan') return effectiveCaseFanQty
+    return 1
+  }
+
+  function slotMaxQuantity(slotId: string) {
+    if (slotId === 'ram') return maxRamQty
+    if (slotId === 'casefan') return maxCaseFanQty
+    return 1
+  }
+
   const total = slots.reduce((sum, slot) => {
-    const quantity = slot.id === 'casefan' ? effectiveCaseFanQty : 1
-    return sum + (picked[slot.id]?.price ?? 0) * quantity
+    return sum + (picked[slot.id]?.price ?? 0) * slotQuantity(slot.id)
   }, 0)
 
   // Pilihan yang dikirim ke server untuk divalidasi
@@ -460,6 +537,7 @@ export default function Builder() {
 
   function choose(slotId: string, productId: string | null) {
     setSelected((current) => ({ ...current, [slotId]: productId }))
+    if (slotId === 'ram') setRamQty(1)
     if (slotId === 'casefan') setCaseFanQty(1)
     setAdded(false)
     setOpenId(null)
@@ -469,7 +547,7 @@ export default function Builder() {
   function addBuild() {
     slots.forEach((slot) => {
       const product = picked[slot.id]
-      if (product) addToCart(product, slot.id === 'casefan' ? effectiveCaseFanQty : 1)
+      if (product) addToCart(product, slotQuantity(slot.id))
     })
     setAdded(true)
     window.setTimeout(() => navigate('/keranjang'), 500)
@@ -543,77 +621,22 @@ export default function Builder() {
                     {option ? (
                       <>
                         <small>
-                          {slot.id === 'casefan' && effectiveCaseFanQty > 1
-                            ? `Harga × ${effectiveCaseFanQty}`
+                          {slotQuantity(slot.id) > 1
+                            ? `Harga × ${slotQuantity(slot.id)}`
                             : 'Harga'}
                         </small>
 
                         <strong>
-                          {formatRupiah(
-                            option.price * (slot.id === 'casefan' ? effectiveCaseFanQty : 1),
-                          )}
+                          {formatRupiah(option.price * slotQuantity(slot.id))}
                         </strong>
 
-                        {slot.id === 'casefan' && (
-                          <div
-                            className="sf-cooling-quantity"
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              marginTop: '8px',
-                            }}
-                          >
-                            <button
-                              type="button"
-                              aria-label="Kurangi jumlah case fan"
-                              disabled={effectiveCaseFanQty <= 1}
-                              onClick={() =>
-                                setCaseFanQty((current) => Math.max(1, current - 1))
-                              }
-                              style={{
-                                width: '30px',
-                                height: '30px',
-                                border: '1px solid var(--sf-border, #444)',
-                                borderRadius: '4px',
-                                cursor: effectiveCaseFanQty <= 1 ? 'not-allowed' : 'pointer',
-                                opacity: effectiveCaseFanQty <= 1 ? 0.5 : 1,
-                              }}
-                            >
-                              −
-                            </button>
-
-                            <strong
-                              aria-live="polite"
-                              style={{ minWidth: '20px', textAlign: 'center' }}
-                            >
-                              {effectiveCaseFanQty}
-                            </strong>
-
-                            <button
-                              type="button"
-                              aria-label="Tambah jumlah case fan"
-                              disabled={effectiveCaseFanQty >= maxCaseFanQty}
-                              onClick={() =>
-                                setCaseFanQty((current) =>
-                                  Math.min(maxCaseFanQty, current + 1),
-                                )
-                              }
-                              style={{
-                                width: '30px',
-                                height: '30px',
-                                border: '1px solid var(--sf-border, #444)',
-                                borderRadius: '4px',
-                                cursor:
-                                  effectiveCaseFanQty >= maxCaseFanQty
-                                    ? 'not-allowed'
-                                    : 'pointer',
-                                opacity: effectiveCaseFanQty >= maxCaseFanQty ? 0.5 : 1,
-                              }}
-                            >
-                              +
-                            </button>
-                          </div>
+                        {(slot.id === 'ram' || slot.id === 'casefan') && (
+                          <QuantityStepper
+                            value={slotQuantity(slot.id)}
+                            max={slotMaxQuantity(slot.id)}
+                            label={slot.id === 'ram' ? 'RAM' : 'case fan'}
+                            onChange={slot.id === 'ram' ? setRamQty : setCaseFanQty}
+                          />
                         )}
                       </>
                     ) : null}
