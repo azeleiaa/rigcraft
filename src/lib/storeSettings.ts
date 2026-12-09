@@ -35,7 +35,7 @@ export const defaultStoreSettings: StoreSettings = {
   instagram: 'https://instagram.com',
   youtube: 'https://youtube.com',
   x: 'https://x.com',
-  paymentMethods: ['BCA', 'Mandiri', 'QRIS', 'Kredivo', 'GoPay', 'ShopeePay'],
+  paymentMethods: ['QRIS'],
   shippingCouriers: ['JNE', 'SiCepat', 'GoSend', 'J&T'],
 }
 
