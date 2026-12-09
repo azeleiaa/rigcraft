@@ -1,11 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  componentProducts,
-  categoryLinks,
-  prebuiltProducts,
-} from '../../storefront/data'
-import type { StoreProduct } from '../../storefront/data'
+import { categoryLinks } from '../../storefront/data'
+import { productsApi, reviewsApi } from '../../lib/api'
+import { mapProduct, type MappedProduct } from '../../lib/productMapper'
+import { ProductGridSkeleton } from '../../components/Skeleton'
 import { useStoreSettings } from '../../lib/useStoreSettings'
 import {
   ProductCard,
@@ -34,9 +32,9 @@ const fallbackReviews: HomeReview[] = [
 ]
 
 const tabs = [
-  'Best Seller',
-  'Prebuilt Terlaris',
-  'Komponen Populer',
+  'Komponen Terbaru',
+  'Prebuilt PC',
+  'Komponen High-End',
 ] as const
 
 const gallery = [
@@ -48,18 +46,101 @@ const gallery = [
 
 
 export default function Home() {
-  const [featuredTab, setFeaturedTab] = useState('Best Seller')
+  const [featuredTab, setFeaturedTab] = useState<string>('Komponen Terbaru')
+  const [featured, setFeatured] = useState<{
+    latest: MappedProduct[]
+    prebuilt: MappedProduct[]
+    highEnd: MappedProduct[]
+  }>({ latest: [], prebuilt: [], highEnd: [] })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [realReviews, setRealReviews] = useState<HomeReview[]>([])
   const settings = useStoreSettings()
 
-  const isPrebuilt = featuredTab === 'Prebuilt Terlaris'
+  useEffect(() => {
+    let cancelled = false
 
-  const shownProducts: StoreProduct[] = isPrebuilt
-    ? prebuiltProducts.slice(0, 4)
-    : featuredTab === 'Komponen Populer'
-      ? componentProducts.slice(2, 6)
-      : componentProducts.slice(0, 4)
+    async function load() {
+      setLoading(true)
+      setError('')
 
-  const reviews = fallbackReviews
+      try {
+        const [latestRes, prebuiltRes, highEndRes] = await Promise.all([
+          productsApi.getAll({ type: 'sparepart', limit: 8 }),
+          productsApi.getAll({ type: 'prebuilt_pc', limit: 8 }),
+          productsApi.getAll({ type: 'sparepart', limit: 8, sort: 'price_desc' }),
+        ])
+
+        if (cancelled) return
+
+        const latest = (Array.isArray(latestRes.data) ? latestRes.data : [])
+          .map(mapProduct)
+          .filter((product) => product.type !== 'prebuilt_pc')
+          .slice(0, 4)
+        const prebuilt = (Array.isArray(prebuiltRes.data) ? prebuiltRes.data : [])
+          .map(mapProduct)
+          .filter((product) => product.type === 'prebuilt_pc')
+          .slice(0, 4)
+        const highEnd = (Array.isArray(highEndRes.data) ? highEndRes.data : [])
+          .map(mapProduct)
+          .filter((product) => product.type !== 'prebuilt_pc')
+          .slice(0, 4)
+
+        setFeatured({ latest, prebuilt, highEnd })
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Gagal memuat produk.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [reloadKey])
+
+  useEffect(() => {
+    let cancelled = false
+
+    reviewsApi
+      .list()
+      .then((res) => {
+        if (cancelled) return
+        const list = Array.isArray(res.data) ? res.data : []
+        setRealReviews(
+          list
+            .map((review: any) => ({
+              name: String(review.userName ?? review.user_name ?? 'Pelanggan RigCraft'),
+              role: 'Pelanggan RigCraft',
+              quote: String(review.comment ?? ''),
+              rating: Number(review.rating ?? 0),
+            }))
+            .filter((review: HomeReview) => review.quote.trim().length > 0),
+        )
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const isPrebuilt = featuredTab === 'Prebuilt PC'
+  const shownProducts = isPrebuilt
+    ? featured.prebuilt
+    : featuredTab === 'Komponen High-End'
+      ? featured.highEnd
+      : featured.latest
+
+  const realReviewsShown = realReviews.slice(0, 3)
+  const reviews = [
+    ...realReviewsShown,
+    ...fallbackReviews.slice(0, Math.max(0, 3 - realReviewsShown.length)),
+  ]
 
   return (
     <>
@@ -135,11 +216,26 @@ export default function Home() {
             </div>
           </div>
 
-          {shownProducts.length > 0 ? (
+          {loading ? (
+            <ProductGridSkeleton count={4} />
+          ) : error ? (
+            <div className="sf-empty-results">
+              <StoreIcon name="search" />
+              <h3>Gagal memuat produk</h3>
+              <p>{error}</p>
+              <button
+                className="sf-button sf-button-small"
+                type="button"
+                onClick={() => setReloadKey((key) => key + 1)}
+              >
+                Muat ulang
+              </button>
+            </div>
+          ) : shownProducts.length > 0 ? (
             <div className="sf-product-grid">
               {shownProducts.map((product) => (
                 <ProductCard
-                  key={product.slug}
+                  key={product.id}
                   product={product}
                   kind={isPrebuilt ? 'prebuilt' : 'component'}
                 />
@@ -176,9 +272,12 @@ export default function Home() {
         <div className="sf-container">
           <SectionHeading eyebrow="Testimoni Pelanggan" title="Apa Kata Gamer Tentang Kami" align="center" />
           <div className="sf-review-grid">
-            {reviews.map((review) => (
-              <article className="sf-review-card" key={review.name}>
-                <div className="sf-stars" aria-label={`${review.rating} dari 5 bintang`}>★★★★★</div>
+            {reviews.map((review, index) => (
+              <article className="sf-review-card" key={`${review.name}-${index}`}>
+                <div className="sf-stars" aria-label={`${review.rating} dari 5 bintang`}>
+                  {'★★★★★'.slice(0, Math.min(5, Math.max(0, review.rating)))}
+                  {'☆☆☆☆☆'.slice(0, Math.max(0, 5 - review.rating))}
+                </div>
                 <p>“{review.quote}”</p>
                 <div className="sf-review-author">
                   <span>{review.name.split(' ').map((part) => part[0]).join('')}</span>
