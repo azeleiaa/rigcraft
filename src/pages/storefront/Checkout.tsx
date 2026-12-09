@@ -24,6 +24,25 @@ const shippingOptions = [
   },
 ]
 
+// Midtrans Snap (popup bayar QRIS/VA/e-wallet/kartu). Client key publik, aman di frontend.
+const MIDTRANS_CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || ''
+const MIDTRANS_IS_PRODUCTION =
+  String(import.meta.env.VITE_MIDTRANS_IS_PRODUCTION ?? 'false').toLowerCase() === 'true'
+
+function loadSnapScript(): Promise<void> {
+  if (typeof window !== 'undefined' && (window as any).snap) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = MIDTRANS_IS_PRODUCTION
+      ? 'https://app.midtrans.com/snap/snap.js'
+      : 'https://app.sandbox.midtrans.com/snap/snap.js'
+    script.setAttribute('data-client-key', MIDTRANS_CLIENT_KEY)
+    script.onload = () => resolve()
+    script.onerror = () => reject(new Error('Gagal memuat Midtrans Snap.'))
+    document.body.appendChild(script)
+  })
+}
+
 export default function Checkout() {
   const {
     items,
@@ -43,8 +62,10 @@ export default function Checkout() {
   const [error, setError] = useState('')
 
   const [done, setDone] = useState<{
+    orderId: string
     orderNumber: string
     total: number
+    snapToken?: string
   } | null>(null)
 
   const token = authApi.getToken()
@@ -140,18 +161,50 @@ export default function Checkout() {
       })
 
       const data: any = res.data ?? {}
+      const orderId: string = String(data.id ?? data._id ?? '')
+      const orderNumber: string = String(
+        data.orderNumber ??
+          data.order_number ??
+          (res as any).orderNumber ??
+          '',
+      )
+      const totalAmount: number = Number(
+        data.totalAmount ?? data.total_amount ?? total,
+      )
 
-      setDone({
-        orderNumber: String(
-          data.orderNumber ??
-            data.order_number ??
-            (res as any).orderNumber ??
-            '',
-        ),
-        total: Number(data.totalAmount ?? data.total_amount ?? 0),
+      // Tanpa client key: fallback lama (order tercatat, bayar manual)
+      if (!MIDTRANS_CLIENT_KEY) {
+        setDone({ orderId, orderNumber, total: totalAmount })
+        clearCart()
+        return
+      }
+
+      // Minta Snap token lalu buka popup Midtrans.
+      // Hasil akhir ditentukan webhook server (anti-tipu).
+      const snap = await ordersApi.snapToken(orderId)
+      const snapToken: string = String(
+        (snap.data as any)?.snapToken ?? '',
+      )
+      if (!snapToken) throw new Error('Gagal membuat sesi pembayaran.')
+
+      await loadSnapScript()
+      ;(window as any).snap.pay(snapToken, {
+        onSuccess: () => {
+          setDone({ orderId, orderNumber, total: totalAmount, snapToken })
+          clearCart()
+        },
+        onPending: () => {
+          setDone({ orderId, orderNumber, total: totalAmount, snapToken })
+          clearCart()
+        },
+        onError: () =>
+          setError('Pembayaran gagal. Silakan coba lagi atau pilih metode lain.'),
+        onClose: () =>
+          setError(
+            'Popup pembayaran ditutup. Pesanan tersimpan — buka lagi dari Pesanan Saya untuk membayar.',
+          ),
       })
-
-      clearCart()
+      setDone({ orderId, orderNumber, total: totalAmount, snapToken })
     } catch (err) {
       setError(
         err instanceof Error
