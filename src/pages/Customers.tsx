@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { adminApi } from '../lib/api'
-import { formatDate } from '../lib/adminMapper'
-import { downloadCsv, Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
+import { formatDate, moneyToNumber } from '../lib/adminMapper'
+import { downloadCsv, Icon, PanelHeader } from '../components/DashboardUI'
 
 interface CustomerRow {
   id: string
@@ -10,7 +10,6 @@ interface CustomerRow {
   orders: number
   spent: number
   joined: string
-  segment: 'VIP' | 'Reguler'
 }
 
 function loadCustomers(): CustomerRow[] {
@@ -36,11 +35,11 @@ async function aggregateFromOrders(): Promise<CustomerRow[]> {
     const email = String(order.customerEmail ?? order.customer_email ?? order.user?.email ?? '').toLowerCase()
     const name = String(order.customerName ?? order.customer_name ?? order.customer ?? order.user?.name ?? 'Pelanggan')
     const key = email || `nama:${name.toLowerCase()}`
-    const total = Number(order.totalAmount ?? order.total_amount ?? order.total ?? 0)
+    const total = moneyToNumber(order.totalAmount ?? order.total_amount ?? order.total ?? 0)
     const date = String(order.created_at ?? order.createdAt ?? order.date ?? '')
     const entry = map.get(key) ?? { name, email, orders: 0, spent: 0, first: date }
     entry.orders += 1
-    entry.spent += Number.isFinite(total) ? total : 0
+    entry.spent += total
     if (!entry.first && date) entry.first = date
     if (entry.name === 'Pelanggan' && name !== 'Pelanggan') entry.name = name
     map.set(key, entry)
@@ -54,7 +53,6 @@ async function aggregateFromOrders(): Promise<CustomerRow[]> {
     joined: entry.first
       ? new Date(entry.first).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
       : '-',
-    segment: entry.spent >= 50000000 || entry.orders >= 7 ? 'VIP' : 'Reguler',
   }))
 }
 
@@ -79,7 +77,6 @@ export default function Customers() {
           orders: Number(u.orderCount ?? 0),
           spent: Number(u.totalSpent ?? 0),
           joined: u.created_at ? formatDate(u.created_at) : (u.firstOrderAt ? formatDate(u.firstOrderAt) : '-'),
-          segment: u.segment === 'VIP' ? 'VIP' : 'Reguler',
         }))
         setRows(mapped)
         window.localStorage.setItem('rigcraft-customers', JSON.stringify(mapped))
@@ -107,11 +104,9 @@ export default function Customers() {
     `${customer.name} ${customer.email}`.toLowerCase().includes(query.trim().toLowerCase()),
   )
   const totalOrders = rows.reduce((sum, row) => sum + row.orders, 0)
-  const vip = rows.filter((row) => row.segment === 'VIP').length
   const stats = [
     { label: 'TOTAL PELANGGAN', value: rows.length.toLocaleString('id-ID') },
     { label: 'TOTAL PESANAN', value: totalOrders.toLocaleString('id-ID') },
-    { label: 'PELANGGAN VIP', value: vip.toLocaleString('id-ID') },
   ]
 
   return (
@@ -131,8 +126,8 @@ export default function Customers() {
           action={<span className="customer-total"><Icon name="users" /> {loading ? '...' : `${rows.length} pelanggan`}</span>}
         />
         {note && <p className="intro-copy" role="status">{note}</p>}
-        <div className="table-toolbar"><div className="toolbar-search"><Icon name="search" /><input aria-label="Cari pelanggan" placeholder="Cari nama atau email" value={query} onChange={(event) => setQuery(event.target.value)} /></div><button className="btn btn-outline" type="button" onClick={() => downloadCsv('rigcraft-pelanggan.csv', [['Nama', 'Email', 'Pesanan', 'Total belanja (Rp)', 'Bergabung', 'Segmen'], ...filteredCustomers.map((customer) => [customer.name, customer.email, customer.orders, customer.spent, customer.joined, customer.segment])])}><Icon name="download" /> Ekspor</button></div>
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>Nama pelanggan</th><th>Pesanan</th><th>Total belanja</th><th>Bergabung</th><th>Segmen</th><th aria-label="Aksi" /></tr></thead><tbody>{filteredCustomers.length ? filteredCustomers.map((customer) => <tr key={customer.id}><td><div className="customer-cell"><span className="customer-avatar">{customer.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</span><span><span className="cell-primary">{customer.name}</span><span className="cell-secondary">{customer.email}</span></span></div></td><td>{customer.orders}</td><td className="price">Rp {customer.spent.toLocaleString('id-ID')}</td><td className="text-secondary">{customer.joined}</td><td><StatusBadge status={customer.segment} /></td><td><button className="action-icon" aria-label={`Opsi ${customer.name}`} title="Opsi pelanggan" type="button"><Icon name="more" /></button></td></tr>) : <tr><td className="empty-state" colSpan={6}>{loading ? 'Memuat...' : 'Pelanggan tidak ditemukan.'}</td></tr>}</tbody></table></div>
+        <div className="table-toolbar"><div className="toolbar-search"><Icon name="search" /><input aria-label="Cari pelanggan" placeholder="Cari nama atau email" value={query} onChange={(event) => setQuery(event.target.value)} /></div><button className="btn btn-outline" type="button" onClick={() => downloadCsv('rigcraft-pelanggan.csv', [['Nama', 'Email', 'Pesanan', 'Total belanja (Rp)', 'Bergabung'], ...filteredCustomers.map((customer) => [customer.name, customer.email, customer.orders, customer.spent, customer.joined])])}><Icon name="download" /> Ekspor</button></div>
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Nama pelanggan</th><th>Pesanan</th><th>Total belanja</th><th>Bergabung</th></tr></thead><tbody>{filteredCustomers.length ? filteredCustomers.map((customer) => <tr key={customer.id}><td><div className="customer-cell"><span className="customer-avatar">{customer.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</span><span><span className="cell-primary">{customer.name}</span><span className="cell-secondary">{customer.email}</span></span></div></td><td>{customer.orders}</td><td className="price">Rp {customer.spent.toLocaleString('id-ID')}</td><td className="text-secondary">{customer.joined}</td></tr>) : <tr><td className="empty-state" colSpan={4}>{loading ? 'Memuat...' : 'Pelanggan tidak ditemukan.'}</td></tr>}</tbody></table></div>
         <div className="pagination"><span className="pagination-info">Menampilkan {filteredCustomers.length} pelanggan</span><div className="pagination-buttons"><button className="pagination-btn active" type="button">1</button></div></div>
       </section>
     </div>

@@ -10,6 +10,7 @@ import Settings from './pages/Settings'
 import Vouchers from './pages/Vouchers'
 import Reviews from './pages/Reviews'
 import MyOrders from './pages/storefront/MyOrders'
+import Profile from './pages/storefront/Profile'
 import StorefrontLayout from './storefront/StorefrontLayout'
 import Home from './pages/storefront/Home'
 import Catalog from './pages/storefront/Catalog'
@@ -67,6 +68,7 @@ function App() {
           <Route path="/keranjang" element={<Cart />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/pesanan-saya" element={<MyOrders />} />
+          <Route path="/profil" element={<Profile />} />
           <Route path="/masuk" element={<Auth />} />
           <Route path="/daftar" element={<Auth />} />
           <Route path="/tentang" element={<About />} />

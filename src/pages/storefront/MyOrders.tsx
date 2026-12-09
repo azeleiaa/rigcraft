@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ordersApi } from '../../lib/api'
+import { moneyToNumber } from '../../lib/adminMapper'
 import { formatRupiah } from '../../storefront/data'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
+import { StatusBadge } from '../../components/DashboardUI'
 
 interface MyOrder {
   id: string
@@ -18,11 +20,42 @@ function toMyOrder(o: any): MyOrder {
   return {
     id: String(o._id ?? o.id ?? ''),
     number: String(o.orderNumber ?? o.order_number ?? o.id ?? '-'),
-    total: Number(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
+    total: moneyToNumber(o.totalAmount ?? o.total_amount ?? o.total ?? 0),
     status: String(o.status ?? '-'),
     date: date ? new Date(String(date)).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-',
-    items: Array.isArray(o.items) ? o.items.map((item: any) => ({ name: String(item?.name ?? '-'), quantity: Number(item?.quantity ?? 1) })) : [],
+    items: Array.isArray(o.items)
+      ? o.items.map((item: any) => ({
+          name: String(item?.name ?? item?.productName ?? item?.product?.name ?? '-'),
+          quantity: Number(item?.quantity ?? 1),
+        }))
+      : [],
   }
+}
+
+const STATUS_FILTERS: Array<{ label: string; match: (status: string) => boolean }> = [
+  { label: 'Semua', match: () => true },
+  { label: 'Perlu dibayar', match: (status) => status === 'Menunggu Pembayaran' },
+  { label: 'Diproses', match: (status) => status === 'Diproses' || status === 'Dikirim' },
+  { label: 'Selesai', match: (status) => status === 'Selesai' },
+  { label: 'Dibatalkan', match: (status) => status === 'Dibatalkan' },
+]
+
+// Midtrans Snap (popup bayar). Client key publik, aman di frontend.
+const MIDTRANS_CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || ''
+const MIDTRANS_IS_PRODUCTION = String(import.meta.env.VITE_MIDTRANS_IS_PRODUCTION ?? 'false').toLowerCase() === 'true'
+
+function loadSnapScript(): Promise<any> {
+  if (typeof window !== 'undefined' && (window as any).snap) return Promise.resolve((window as any).snap)
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = MIDTRANS_IS_PRODUCTION
+      ? 'https://app.midtrans.com/snap/snap.js'
+      : 'https://app.sandbox.midtrans.com/snap/snap.js'
+    if (MIDTRANS_CLIENT_KEY) script.setAttribute('data-client-key', MIDTRANS_CLIENT_KEY)
+    script.onload = () => resolve((window as any).snap)
+    script.onerror = () => reject(new Error('Gagal memuat Midtrans Snap.'))
+    document.body.appendChild(script)
+  })
 }
 
 export default function MyOrders() {
@@ -31,6 +64,8 @@ export default function MyOrders() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const [payingId, setPayingId] = useState<string | null>(null)
+  const [activeFilter, setActiveFilter] = useState('Semua')
 
   async function load() {
     setLoading(true)
@@ -63,6 +98,31 @@ export default function MyOrders() {
     }
   }
 
+  async function payAgain(order: MyOrder) {
+    setPayingId(order.id)
+    setNotice('')
+    try {
+      const res = await ordersApi.snapToken(order.id)
+      const data: any = res.data ?? {}
+      const token = data.snapToken ?? data.snap_token ?? data.token ?? ''
+      if (!token) throw new Error('Token pembayaran tidak tersedia untuk pesanan ini.')
+      const snap = await loadSnapScript()
+      snap.pay(token, {
+        onSuccess: () => { setNotice(`Pembayaran ${order.number} berhasil.`); load() },
+        onPending: () => { setNotice(`Pembayaran ${order.number} menunggu penyelesaian.`); load() },
+        onError: () => setNotice(`Pembayaran ${order.number} gagal. Coba lagi.`),
+        onClose: () => setNotice('Popup pembayaran ditutup sebelum selesai.'),
+      })
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal membuka pembayaran.')
+    } finally {
+      setPayingId(null)
+    }
+  }
+
+  const activeMatcher = STATUS_FILTERS.find((filter) => filter.label === activeFilter)?.match ?? (() => true)
+  const visibleOrders = orders.filter((order) => activeMatcher(order.status))
+
   return (
     <div className="sf-container sf-flow-page">
       <StoreBreadcrumb items={[{ label: 'Beranda', to: '/' }, { label: 'Pesanan Saya' }]} />
@@ -83,31 +143,74 @@ export default function MyOrders() {
         </div>
       )}
       {!loading && !error && orders.length > 0 && (
-        <div className="sf-cart-layout">
-          <div className="sf-cart-lines">
-            {orders.map((order) => (
-              <article className="sf-cart-item" key={order.id}>
-                <div className="sf-cart-product">
-                  <strong>{order.number}</strong>
-                  <span>{order.date} · {order.status}</span>
-                  <small>{order.items.map((item) => `${item.name} ×${item.quantity}`).join(' · ') || 'Tidak ada item'}</small>
-                </div>
-                <strong className="sf-cart-line-total">{formatRupiah(order.total)}</strong>
-                {['Diproses', 'Menunggu Pembayaran'].includes(order.status) && (
-                  <button
-                    className="sf-remove-item"
-                    type="button"
-                    aria-label={`Batalkan pesanan ${order.number}`}
-                    onClick={() => cancelOrder(order)}
-                    disabled={cancellingId === order.id}
-                  >
-                    {cancellingId === order.id ? '...' : 'Batalkan'}
-                  </button>
-                )}
-              </article>
+        <>
+          <div className="filter-tabs order-filters" role="tablist" aria-label="Filter status pesanan">
+            {STATUS_FILTERS.map((filter) => (
+              <button
+                className={`filter-tab ${activeFilter === filter.label ? 'active' : ''}`}
+                key={filter.label}
+                type="button"
+                role="tab"
+                aria-selected={activeFilter === filter.label}
+                onClick={() => setActiveFilter(filter.label)}
+              >
+                {filter.label}
+                <span className="count">{orders.filter((order) => filter.match(order.status)).length}</span>
+              </button>
             ))}
           </div>
-        </div>
+
+          <div className="sf-cart-lines">
+            {visibleOrders.length === 0 && (
+              <p className="sf-cart-note">Tidak ada pesanan dengan status ini.</p>
+            )}
+            {visibleOrders.map((order) => {
+              const canCancel = ['Diproses', 'Menunggu Pembayaran'].includes(order.status)
+              const canPay = order.status === 'Menunggu Pembayaran'
+              return (
+                <article className="sf-cart-item sf-order-card" key={order.id || order.number}>
+                  <header className="sf-order-head">
+                    <strong className="sf-order-number">{order.number}</strong>
+                    <StatusBadge status={order.status} />
+                  </header>
+
+                  <div className="sf-order-meta">
+                    <span>{order.date}</span>
+                    <strong className="sf-cart-line-total">{formatRupiah(order.total)}</strong>
+                  </div>
+
+                  <div className="sf-order-items">
+                    {order.items.slice(0, 2).map((item, index) => (
+                      <span key={`${item.name}-${index}`}>{item.name} ×{item.quantity}</span>
+                    ))}
+                    {order.items.length > 2 && <span>+{order.items.length - 2} lainnya</span>}
+                    {order.items.length === 0 && <span>Tidak ada item</span>}
+                  </div>
+
+                  <div className="sf-order-actions">
+                    {canPay && (
+                      <button className="sf-order-pay" type="button" onClick={() => payAgain(order)} disabled={payingId === order.id}>
+                        {payingId === order.id ? 'Membuka...' : 'Bayar lagi'}
+                      </button>
+                    )}
+                    {canCancel && (
+                      <button
+                        className="sf-remove-item sf-order-cancel"
+                        type="button"
+                        aria-label={`Batalkan pesanan ${order.number}`}
+                        onClick={() => cancelOrder(order)}
+                        disabled={cancellingId === order.id}
+                      >
+                        {cancellingId === order.id ? '...' : 'Batalkan'}
+                      </button>
+                    )}
+                    {!canCancel && !canPay && <span className="sf-order-noaction">Tidak ada tindakan</span>}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </>
       )}
     </div>
   )

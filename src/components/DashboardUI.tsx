@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'search' | 'trend' | 'download' | 'plus' | 'more' | 'package' | 'users' | 'cart' | 'wallet' | 'arrow' | 'edit' | 'menu' | 'bell' | 'calendar'
+type IconName = 'search' | 'trend' | 'download' | 'plus' | 'more' | 'package' | 'users' | 'cart' | 'wallet' | 'arrow' | 'edit' | 'menu' | 'bell' | 'calendar' | 'refresh'
 
 const iconShapes: Record<IconName, ReactNode> = {
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
@@ -17,6 +17,7 @@ const iconShapes: Record<IconName, ReactNode> = {
   menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
+  refresh: <><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></>,
 }
 
 export function Icon({ name }: { name: IconName }) {

@@ -160,7 +160,7 @@ export default function Dashboard() {
           <p className="eyebrow">PERFORMA TOKO <span>·</span> {monthLabel}</p>
           <p className="intro-copy">Ringkasan operasional dari data pesanan terbaru.</p>
         </div>
-        <button className="btn btn-outline" type="button" onClick={load}><Icon name="calendar" /> Muat ulang</button>
+        <button className="btn btn-outline" type="button" onClick={load}><Icon name="refresh" /> Muat ulang</button>
       </div>
 
       <section className="stats-grid" aria-label="Ringkasan performa">

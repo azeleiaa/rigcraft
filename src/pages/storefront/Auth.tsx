@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { StoreIcon } from '../../storefront/StorefrontUI'
 import { authApi } from '../../lib/api'
+import { defaultStoreSettings, loadStoreSettings, whatsappLink } from '../../lib/storeSettings'
 
 export default function Auth() {
   const location = useLocation()
@@ -12,6 +13,7 @@ export default function Auth() {
   const [remember, setRemember] = useState(true)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const storePhone = loadStoreSettings()?.phone ?? defaultStoreSettings.phone
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -72,13 +74,6 @@ export default function Auth() {
         <span className="sf-eyebrow">{isRegister ? 'MULAI PERJALANANMU' : 'SELAMAT DATANG KEMBALI'}</span>
         <h2>{isRegister ? 'Buat akun RigCraft' : 'Masuk ke akun RigCraft'}</h2>
         <p>{isRegister ? 'Gratis, cepat, dan siap menyimpan rakitan pertamamu.' : 'Akses rakitan tersimpan, pesanan, dan benefit membermu.'}</p>
-
-        <div className="sf-social-auth">
-          <button type="button" onClick={() => setNotice('Login Google belum diaktifkan pada demo ini.')}><b>G</b> Lanjut dengan Google</button>
-          <button type="button" onClick={() => setNotice('Login Apple belum diaktifkan pada demo ini.')}><b>●</b> Lanjut dengan Apple</button>
-        </div>
-
-        <div className="sf-auth-divider"><span>Atau</span></div>
 
         <form onSubmit={submit} className="sf-auth-form">
           {isRegister && (
@@ -148,9 +143,9 @@ export default function Auth() {
               {isRegister ? 'Saya menyetujui Syarat Layanan dan Kebijakan Privasi RigCraft.' : 'Ingat saya'}
             </label>
             {!isRegister && (
-              <button type="button" onClick={() => setNotice('Tautan reset password demo akan dikirim ke email Anda.')}>
-                Lupa password?
-              </button>
+              <span className="sf-auth-help">
+                Lupa password? Hubungi admin via <a href={whatsappLink(storePhone)} target="_blank" rel="noreferrer">WhatsApp</a>.
+              </span>
             )}
           </div>
 

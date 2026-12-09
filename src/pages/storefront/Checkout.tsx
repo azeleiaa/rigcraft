@@ -98,9 +98,19 @@ export default function Checkout() {
     const fullName = String(form.get('fullName') ?? '').trim()
     const phone = String(form.get('phone') ?? '').trim()
     const street = String(form.get('address') ?? '').trim()
-    const province = String(form.get('province') ?? '')
-    const city = String(form.get('city') ?? '')
+    const province = String(form.get('province') ?? '').trim()
+    const city = String(form.get('city') ?? '').trim()
     const postal = String(form.get('postal') ?? '').trim()
+
+    if (!/^08\d{9,12}$/.test(phone)) {
+      setError('Nomor telepon tidak valid. Gunakan format Indonesia, contoh: 081234567890.')
+      return
+    }
+
+    if (!/^\d{5}$/.test(postal)) {
+      setError('Kode pos harus terdiri dari 5 digit angka.')
+      return
+    }
 
     const address = `${fullName} (${phone}) — ${street}, ${city}, ${province} ${postal}`
 
@@ -281,8 +291,12 @@ export default function Checkout() {
                     name="phone"
                     required
                     type="tel"
+                    inputMode="tel"
                     autoComplete="tel"
-                    placeholder="Contoh: 081234567890"
+                    pattern="08[0-9]{9,12}"
+                    maxLength={14}
+                    title="Format Indonesia: 08 diikuti 9–12 digit angka"
+                    placeholder="08..."
                   />
                 </label>
 
@@ -299,24 +313,44 @@ export default function Checkout() {
 
                 <label>
                   Provinsi
-                  <select name="province" defaultValue="DKI Jakarta">
+                  <input
+                    name="province"
+                    required
+                    list="checkout-provinces"
+                    autoComplete="address-level1"
+                    placeholder="Contoh: DKI Jakarta"
+                  />
+                  <datalist id="checkout-provinces">
                     <option>DKI Jakarta</option>
                     <option>Jawa Barat</option>
                     <option>Jawa Tengah</option>
                     <option>Jawa Timur</option>
+                    <option>Banten</option>
                     <option>Bali</option>
-                  </select>
+                    <option>Sumatera Utara</option>
+                    <option>Sulawesi Selatan</option>
+                  </datalist>
                 </label>
 
                 <label>
                   Kota / Kabupaten
-                  <select name="city" defaultValue="Jakarta Pusat">
+                  <input
+                    name="city"
+                    required
+                    list="checkout-cities"
+                    autoComplete="address-level2"
+                    placeholder="Contoh: Jakarta Pusat"
+                  />
+                  <datalist id="checkout-cities">
                     <option>Jakarta Pusat</option>
                     <option>Jakarta Selatan</option>
                     <option>Jakarta Barat</option>
                     <option>Bandung</option>
                     <option>Surabaya</option>
-                  </select>
+                    <option>Denpasar</option>
+                    <option>Medan</option>
+                    <option>Makassar</option>
+                  </datalist>
                 </label>
 
                 <label>
@@ -325,6 +359,10 @@ export default function Checkout() {
                     name="postal"
                     required
                     inputMode="numeric"
+                    pattern="[0-9]{5}"
+                    maxLength={5}
+                    autoComplete="postal-code"
+                    title="Kode pos 5 digit angka"
                     placeholder="Contoh: 10110"
                   />
                 </label>

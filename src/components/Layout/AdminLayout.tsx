@@ -19,17 +19,14 @@ const pageCopy: Record<string, { title: string; subtitle: string; demo?: boolean
   '/pelanggan': {
     title: 'Pelanggan',
     subtitle: 'Kenali pelanggan dan aktivitas belanja mereka.',
-    demo: true,
   },
   '/laporan': {
     title: 'Laporan',
     subtitle: 'Analisis penjualan dan performa bisnis.',
-    demo: true,
   },
   '/pengaturan': {
     title: 'Pengaturan',
     subtitle: 'Atur preferensi dan informasi toko.',
-    demo: true,
   },
 }
 
