@@ -1298,6 +1298,20 @@
   border-bottom: 0;
 }
 
+.sf-filter-brands {
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px !important;
+}
+
+.sf-filter-brands legend {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 2px 0;
+  background: var(--surface);
+}
+
 .sf-filter-panel legend {
   margin-bottom: 4px;
   padding: 0;

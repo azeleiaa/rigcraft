@@ -188,7 +188,7 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
             ))}
           </fieldset>
           {brands.length > 0 && (
-            <fieldset>
+            <fieldset className="sf-filter-brands">
               <legend>Produsen (Brand)</legend>
               {brands.map((brand) => (
                 <label className="sf-check-row" key={brand}>
