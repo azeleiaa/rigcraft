@@ -1372,6 +1372,16 @@
   font-family: var(--font-mono);
   font-size: 12.5px;
   color: var(--text);
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.sf-price-inputs input::-webkit-outer-spin-button,
+.sf-price-inputs input::-webkit-inner-spin-button,
+.sf-budget-input::-webkit-outer-spin-button,
+.sf-budget-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .sf-budget-input {
@@ -3749,15 +3759,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background-color: var(--bg);
-}
-
-.sf-map-embed {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  filter: grayscale(0.35) contrast(1.05) brightness(0.85);
+  background-size: cover;
+  background-position: center;
 }
 
 .sf-map-card {
@@ -3770,6 +3773,30 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: rgba(23, 24, 27, 0.94);
+}
+
+.sf-map-address {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  left: 14px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(23, 24, 27, 0.9);
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.sf-map-address .sf-icon {
+  margin-top: 2px;
+  color: var(--accent);
 }
 
 .sf-map-card > span {

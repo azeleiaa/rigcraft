@@ -187,15 +187,17 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
               </label>
             ))}
           </fieldset>
-          <fieldset>
-            <legend>Produsen (Brand)</legend>
-            {brands.map((brand) => (
-              <label className="sf-check-row" key={brand}>
-                <input type="checkbox" checked={activeBrands.includes(brand)} onChange={() => toggleFilter(brand, activeBrands, setActiveBrands)} />
-                <span>{brand}</span>
-              </label>
-            ))}
-          </fieldset>
+          {brands.length > 0 && (
+            <fieldset>
+              <legend>Produsen (Brand)</legend>
+              {brands.map((brand) => (
+                <label className="sf-check-row" key={brand}>
+                  <input type="checkbox" checked={activeBrands.includes(brand)} onChange={() => toggleFilter(brand, activeBrands, setActiveBrands)} />
+                  <span>{brand}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <fieldset>
             <legend>Kisaran Harga</legend>
             <div className="sf-range-value"><span>Rp 0</span><span>{Number(maximumPrice).toLocaleString('id-ID')}</span></div>
