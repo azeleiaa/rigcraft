@@ -191,6 +191,9 @@ export const prebuiltProducts: StoreProduct[] = [
   },
 ]
 
+// Slug prebuilt statis sengaja sama dengan _id stabil di database, jadi bisa dipesan.
+for (const product of prebuiltProducts) product.orderable = true
+
 export const upgradeProducts = [
   { title: 'Upgrade RAM', detail: 'Dari 32GB ke 64GB DDR5 Corsair Vengeance', price: 1800000, image: 'https://images.unsplash.com/photo-1562976540-1502c2145186?auto=format&fit=crop&w=500&q=80' },
   { title: 'Upgrade Storage', detail: 'Tambah Samsung 990 Pro 2TB NVMe SSD', price: 2949000, image: 'https://images.unsplash.com/photo-1597872200969-2b65d56bd16b?auto=format&fit=crop&w=500&q=80' },
