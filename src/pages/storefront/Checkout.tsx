@@ -172,22 +172,37 @@ export default function Checkout() {
         data.totalAmount ?? data.total_amount ?? total,
       )
 
-      // Tanpa client key: fallback lama (order tercatat, bayar manual)
+      // Tanpa client key: JANGAN diam-diam fallback — beri tahu user.
+      // (Fallback diam inilah yang membuat kemarin "tidak ada Midtrans"
+      // padahal kode sudah benar: env belum terbaca build.)
       if (!MIDTRANS_CLIENT_KEY) {
-        setDone({ orderId, orderNumber, total: totalAmount })
-        clearCart()
-        return
+        throw new Error(
+          'VITE_MIDTRANS_CLIENT_KEY belum terisi di deployment ini. Hubungi admin untuk mengisi env lalu redeploy.',
+        )
       }
 
       // Minta Snap token lalu buka popup Midtrans.
       // Hasil akhir ditentukan webhook server (anti-tipu).
-      const snap = await ordersApi.snapToken(orderId)
+      let snap: any
+      try {
+        snap = await ordersApi.snapToken(orderId)
+      } catch (err) {
+        throw new Error(
+          err instanceof Error
+            ? `Gagal membuat sesi pembayaran: ${err.message}`
+            : 'Gagal membuat sesi pembayaran.',
+        )
+      }
       const snapToken: string = String(
         (snap.data as any)?.snapToken ?? '',
       )
       if (!snapToken) throw new Error('Gagal membuat sesi pembayaran.')
 
-      await loadSnapScript()
+      await loadSnapScript().catch(() => {
+        throw new Error(
+          'Gagal memuat Midtrans Snap. Periksa koneksi lalu coba lagi.',
+        )
+      })
       ;(window as any).snap.pay(snapToken, {
         onSuccess: () => {
           setDone({ orderId, orderNumber, total: totalAmount, snapToken })
