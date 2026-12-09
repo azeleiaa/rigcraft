@@ -661,7 +661,9 @@ export default function Builder() {
                             <span className="sf-pick-spec">{friendlySpec(item)}</span>
                             <span className="sf-pick-foot">
                               <span><small>Harga</small><b>{formatRupiah(item.price)}</b></span>
-                              <span className="sf-pick-add">{isSelected ? '✓' : '+'}</span>
+                              <span className="sf-icon-add sf-pick-add" aria-hidden="true">
+                                <StoreIcon name={isSelected ? 'check' : 'plus'} />
+                              </span>
                             </span>
                           </button>
                         )

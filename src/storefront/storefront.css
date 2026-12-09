@@ -2318,7 +2318,7 @@
   gap: 8px;
 }
 
-.sf-part-trigger {
+.storefront .sf-part-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -2388,10 +2388,12 @@
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
 }
 
-.sf-pick-card {
+.storefront .sf-pick-card {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  height: 100%;
   text-align: left;
   padding: 8px;
   border-radius: var(--radius);
@@ -2404,11 +2406,11 @@
   box-shadow: none !important;
 }
 
-.sf-pick-card:hover {
+.storefront .sf-pick-card:hover {
   border-color: var(--text-muted);
 }
 
-.sf-pick-card.is-selected {
+.storefront .sf-pick-card.is-selected {
   border-color: var(--accent) !important;
 }
 
@@ -2455,25 +2457,46 @@
   color: var(--status-warning);
 }
 
+.sf-pick-tag {
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 .sf-pick-name {
+  display: -webkit-box;
+  overflow: hidden;
+  min-height: 2.7em;
   font-family: var(--font-body);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .sf-pick-spec {
+  display: -webkit-box;
+  overflow: hidden;
+  min-height: 3em;
   font-family: var(--font-body);
   font-size: 12px;
+  line-height: 1.5;
   color: var(--text-muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .sf-pick-foot {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-top: 6px;
-  padding-top: 6px;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
   border-top: 1px solid var(--border);
 }
 
@@ -2494,16 +2517,7 @@
 }
 
 .sf-pick-add {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-text);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 11px;
+  flex: 0 0 auto;
 }
 
 /* Builder Aside / Summary */
