@@ -213,7 +213,7 @@ export default function ProductDetail() {
 
               <div className="sf-detail-benefits">
                 <p><StoreIcon name="shield" /> {isPrebuilt ? '2 Tahun Garansi Resmi Sparepart & Jasa Servis' : 'Garansi resmi distributor, produk original'}</p>
-                <p><StoreIcon name="truck" /> Gratis Ongkir Seluruh Indonesia (Asuransi & Packing Kayu)</p>
+                <p><StoreIcon name="truck" /> Gratis ongkir khusus Denpasar (Asuransi & Packing Kayu)</p>
                 <p><StoreIcon name="cpu" /> Sudah Dirakit Rapi & Melewati Stress Test 24 Jam</p>
               </div>
 
@@ -231,10 +231,6 @@ export default function ProductDetail() {
                   {isOutOfStock ? 'Stok Habis' : added ? <><StoreIcon name="check" /> Ditambahkan</> : 'Tambah ke Keranjang'}
                 </button>
                 <a className="sf-button sf-button-outline" href="https://wa.me/6281234567890">Konsultasi Dulu</a>
-              </div>
-
-              <div className="sf-review-cta">
-                <p>Sudah membeli produk ini? Ulasan hanya bisa ditulis dari halaman <Link to="/pesanan-saya">Pesanan Saya</Link> setelah pesanan diproses.</p>
               </div>
 
               {reviews.length > 0 && (

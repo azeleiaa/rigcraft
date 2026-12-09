@@ -352,7 +352,7 @@ export const cartApi = {
 export const ordersApi = {
   async checkout(orderData: {
     items: Array<{ productId: string; quantity: number; price?: number; name?: string }>
-    shippingDetails: { courier: string; address: string; shippingCost?: number }
+    shippingDetails: { courier: string; address: string; shippingCost?: number; city?: string; province?: string; postal?: string }
     paymentMethod?: string
     voucherCode?: string
     assemblyService?: boolean

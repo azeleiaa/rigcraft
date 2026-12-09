@@ -17,7 +17,6 @@ export default function Cart() {
   const navigate = useNavigate()
 
   const discount = voucher?.discount ?? 0
-  const shipping = subtotal >= 1500000 || subtotal === 0 ? 0 : 25000
   const total = subtotal - discount
   const totalQuantity = items.reduce((count, item) => count + item.quantity, 0)
 
@@ -86,8 +85,8 @@ export default function Cart() {
             <div className="sf-shipping-promo">
               <StoreIcon name="truck" />
               <span>
-                <strong>{subtotal >= 1500000 ? 'Kamu mendapatkan Gratis Ongkir!' : `Tambah ${formatRupiah(1500000 - subtotal)} untuk Gratis Ongkir!`}</strong>
-                <small>Untuk pengiriman ke seluruh wilayah Jabodetabek dengan asuransi penuh.</small>
+                <strong>Gratis ongkir khusus Kota Denpasar</strong>
+                <small>Untuk pengiriman ke luar Denpasar, ongkir dihitung saat checkout.</small>
               </span>
             </div>
             <Link className="sf-continue-shopping" to="/katalog">← Lanjut belanja</Link>
@@ -97,9 +96,8 @@ export default function Cart() {
             <h2>Ringkasan Pesanan</h2>
             <p><span>Subtotal ({items.length} produk)</span><strong>{formatRupiah(subtotal)}</strong></p>
             <p><span>Diskon{voucher ? ` (${voucher.code})` : ''}</span><strong className="sf-discount">{discount ? `-${formatRupiah(discount)}` : 'Rp 0'}</strong></p>
-            <p><span>Estimasi Ongkir*</span><strong>{shipping ? formatRupiah(shipping) : 'Rp 0'}</strong></p>
-            {shipping === 0 && subtotal > 0 && <span className="sf-free-label">GRATIS ONGKIR</span>}
-            <small className="sf-secure-note">*Ongkir final dikonfirmasi admin dan tidak termasuk total di bawah.</small>
+            <p><span>Estimasi Ongkir*</span><strong>Dihitung saat checkout</strong></p>
+            <small className="sf-secure-note">*Gratis ongkir khusus Kota Denpasar. Wilayah lain dikenakan ongkir sesuai kurir.</small>
             <div className="sf-summary-divider" />
             <label className="sf-coupon-label" htmlFor="coupon">Kode Voucher / Promo</label>
             <div className="sf-coupon">

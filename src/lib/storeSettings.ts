@@ -24,13 +24,13 @@ export interface StoreSettings {
 
 export const defaultStoreSettings: StoreSettings = {
   name: 'RigCraft',
-  tagline: 'Premium gaming rigs dan hardware komputer yang dirakit di Jakarta, Indonesia. Built by gamers for ultimate gamers.',
+  tagline: 'Premium gaming rigs dan hardware komputer yang dirakit di Denpasar, Bali. Built by gamers for ultimate gamers.',
   email: 'support@rigcraft.co.id',
   phone: '+62 812-3456-7890',
-  timezone: 'WIB',
-  address: 'RigCraft HQ, Ruko Mangga Dua Mall No. 42, Mangga Dua Selatan, Kecamatan Sawah Besar, Jakarta Pusat, DKI Jakarta 10730',
-  hours: 'Senin – Sabtu: 10:00 – 20:00 WIB\nMinggu & tanggal merah: Libur',
-  mapsUrl: 'https://maps.google.com/?q=Mangga+Dua+Mall+Jakarta',
+  timezone: 'WITA',
+  address: 'Primakara University, Jl. Tukad Badung No. 135, Renon, Denpasar Selatan, Kota Denpasar, Bali 80226',
+  hours: 'Senin – Sabtu: 09:00 – 20:00 WITA\nMinggu & tanggal merah: Libur',
+  mapsUrl: 'https://maps.google.com/?q=Primakara+University+Denpasar',
   qrisImageUrl: '',
   instagram: 'https://instagram.com',
   youtube: 'https://youtube.com',

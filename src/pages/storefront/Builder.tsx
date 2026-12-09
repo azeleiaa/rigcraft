@@ -9,14 +9,15 @@ import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
 import { BuilderSkeleton } from '../../components/Skeleton'
 
 // categoryKey = kunci kategori terpusat dari src/lib/categories.ts
-const slots = [
+const slots: Array<{ id: string; label: string; categoryKey: string; optional?: boolean }> = [
   { id: 'motherboard', label: 'Motherboard', categoryKey: 'motherboard' },
   { id: 'processor', label: 'Processor (CPU)', categoryKey: 'cpu' },
   { id: 'ram', label: 'RAM (Memory)', categoryKey: 'ram' },
   { id: 'gpu', label: 'Kartu Grafis (VGA)', categoryKey: 'gpu' },
   { id: 'storage', label: 'Penyimpanan (SSD/HDD)', categoryKey: 'storage' },
   { id: 'psu', label: 'Power Supply (PSU)', categoryKey: 'psu' },
-  { id: 'cooling', label: 'Pendingin (Cooler)', categoryKey: 'cooling' },
+  { id: 'cooling', label: 'CPU Cooler', categoryKey: 'cooling' },
+  { id: 'casefan', label: 'Case Fan (opsional)', categoryKey: 'cooling', optional: true },
   { id: 'case', label: 'Casing', categoryKey: 'casing' },
 ]
 
@@ -29,8 +30,15 @@ function iconFor(slotId: string) {
   if (slotId === 'psu') return 'power' as const
   if (slotId === 'storage') return 'storage' as const
   if (slotId === 'ram') return 'ram' as const
+  if (slotId === 'casefan') return 'spark' as const
   if (slotId === 'case') return 'case' as const
   return 'board' as const
+}
+
+/** Case fan (fan casing/lampu casing) dipisah dari CPU cooler. */
+function isCaseFanProduct(product: MappedProduct) {
+  const name = String(product.raw?.name ?? product.name ?? '').toUpperCase()
+  return /(FAN\s*CASING|CASING\s*FAN|CASE\s*FAN|FAN\s*CASE|CASING\s*LAMPU|CASE\s*LAMPU|LAMPU\s*CASING)/.test(name)
 }
 
 function specOf(product?: MappedProduct): Record<string, any> {
@@ -269,7 +277,7 @@ export default function Builder() {
   const [validationError, setValidationError] = useState('')
   const [added, setAdded] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [coolingQty, setCoolingQty] = useState(1)
+  const [caseFanQty, setCaseFanQty] = useState(1)
   const { addToCart } = useStoreCart()
   const navigate = useNavigate()
 
@@ -323,6 +331,11 @@ export default function Builder() {
     for (const slot of slots) map[slot.id] = []
     for (const product of products) {
       const categoryKey = resolveCategoryKey(product.category)
+      if (categoryKey === 'cooling') {
+        const target = isCaseFanProduct(product) ? 'casefan' : 'cooling'
+        map[target].push(product)
+        continue
+      }
       const slot = slots.find((s) => s.categoryKey === categoryKey)
       if (slot) map[slot.id].push(product)
     }
@@ -348,22 +361,39 @@ export default function Builder() {
         if (bad) rest.push(item)
         else compatible.push(item)
       }
-      compatible.sort((a, b) => a.price - b.price)
-      rest.sort((a, b) => a.price - b.price)
+      const sortByPrice = (a: MappedProduct, b: MappedProduct) => a.price - b.price
+      const sortByPsu = (a: MappedProduct, b: MappedProduct) => {
+        const recommendedWatt = Number(validation?.recommendedPsuWattage ?? 0)
+        const wattOf = (product: MappedProduct) => Number(specOf(product).powerWattage ?? 0)
+        const aWatt = wattOf(a)
+        const bWatt = wattOf(b)
+        if (recommendedWatt > 0) {
+          const aEnough = aWatt >= recommendedWatt
+          const bEnough = bWatt >= recommendedWatt
+          if (aEnough !== bEnough) return aEnough ? -1 : 1
+          if (aEnough && bEnough) return aWatt - bWatt
+          return bWatt - aWatt
+        }
+        return bWatt - aWatt
+      }
+      const sorter = slot.id === 'psu' ? sortByPsu : sortByPrice
+      compatible.sort(sorter)
+      rest.sort(sorter)
       map[slot.id] = [...compatible, ...rest]
     }
     return map
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [optionsBySlot, JSON.stringify(selected)])
+  }, [optionsBySlot, JSON.stringify(selected), validation?.recommendedPsuWattage])
 
-  const availableSlots = slots.filter((slot) => (optionsBySlot[slot.id] ?? []).length > 0)
-  const unavailableSlots = slots.filter((slot) => (optionsBySlot[slot.id] ?? []).length === 0)
-  const requiredCount = availableSlots.length
-  const selectedCount = availableSlots.filter((slot) => picked[slot.id]).length
-  const maxCoolingQty = Math.max(1, Math.min(99, Number(picked.cooling?.stock ?? 1)))
-  const effectiveCoolingQty = Math.min(coolingQty, maxCoolingQty)
+  const unavailableSlots = slots.filter((slot) => !slot.optional && (optionsBySlot[slot.id] ?? []).length === 0)
+  const requiredSlots = slots.filter((slot) => !slot.optional)
+  const availableRequiredSlots = requiredSlots.filter((slot) => (optionsBySlot[slot.id] ?? []).length > 0)
+  const requiredCount = availableRequiredSlots.length
+  const selectedCount = availableRequiredSlots.filter((slot) => picked[slot.id]).length
+  const maxCaseFanQty = Math.max(1, Math.min(99, Number(picked.casefan?.stock ?? 1)))
+  const effectiveCaseFanQty = Math.min(caseFanQty, maxCaseFanQty)
   const total = slots.reduce((sum, slot) => {
-    const quantity = slot.id === 'cooling' ? effectiveCoolingQty : 1
+    const quantity = slot.id === 'casefan' ? effectiveCaseFanQty : 1
     return sum + (picked[slot.id]?.price ?? 0) * quantity
   }, 0)
 
@@ -430,7 +460,7 @@ export default function Builder() {
 
   function choose(slotId: string, productId: string | null) {
     setSelected((current) => ({ ...current, [slotId]: productId }))
-    if (slotId === 'cooling') setCoolingQty(1)
+    if (slotId === 'casefan') setCaseFanQty(1)
     setAdded(false)
     setOpenId(null)
   }
@@ -439,7 +469,7 @@ export default function Builder() {
   function addBuild() {
     slots.forEach((slot) => {
       const product = picked[slot.id]
-      if (product) addToCart(product, slot.id === 'cooling' ? effectiveCoolingQty : 1)
+      if (product) addToCart(product, slot.id === 'casefan' ? effectiveCaseFanQty : 1)
     })
     setAdded(true)
     window.setTimeout(() => navigate('/keranjang'), 500)
@@ -488,7 +518,9 @@ export default function Builder() {
           {loading && <BuilderSkeleton />}
           {!loading && loadError && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Gagal memuat komponen</h2><p>{loadError}</p></div>}
 
-          {!loading && !loadError && slots.map((slot, index) => {
+          {!loading && !loadError && slots
+            .filter((slot) => !slot.optional || (optionsBySlot[slot.id] ?? []).length > 0)
+            .map((slot, index) => {
             const options = sortedBySlot[slot.id] ?? []
             const compatibleCount = options.filter((item) => item.status !== 'Habis' && !hintIncompatible(slot.id, item, picked)).length
             const option = picked[slot.id]
@@ -511,18 +543,18 @@ export default function Builder() {
                     {option ? (
                       <>
                         <small>
-                          {slot.id === 'cooling' && effectiveCoolingQty > 1
-                            ? `Harga × ${effectiveCoolingQty}`
+                          {slot.id === 'casefan' && effectiveCaseFanQty > 1
+                            ? `Harga × ${effectiveCaseFanQty}`
                             : 'Harga'}
                         </small>
 
                         <strong>
                           {formatRupiah(
-                            option.price * (slot.id === 'cooling' ? effectiveCoolingQty : 1),
+                            option.price * (slot.id === 'casefan' ? effectiveCaseFanQty : 1),
                           )}
                         </strong>
 
-                        {slot.id === 'cooling' && (
+                        {slot.id === 'casefan' && (
                           <div
                             className="sf-cooling-quantity"
                             style={{
@@ -534,18 +566,18 @@ export default function Builder() {
                           >
                             <button
                               type="button"
-                              aria-label="Kurangi jumlah cooler"
-                              disabled={effectiveCoolingQty <= 1}
+                              aria-label="Kurangi jumlah case fan"
+                              disabled={effectiveCaseFanQty <= 1}
                               onClick={() =>
-                                setCoolingQty((current) => Math.max(1, current - 1))
+                                setCaseFanQty((current) => Math.max(1, current - 1))
                               }
                               style={{
                                 width: '30px',
                                 height: '30px',
                                 border: '1px solid var(--sf-border, #444)',
                                 borderRadius: '4px',
-                                cursor: effectiveCoolingQty <= 1 ? 'not-allowed' : 'pointer',
-                                opacity: effectiveCoolingQty <= 1 ? 0.5 : 1,
+                                cursor: effectiveCaseFanQty <= 1 ? 'not-allowed' : 'pointer',
+                                opacity: effectiveCaseFanQty <= 1 ? 0.5 : 1,
                               }}
                             >
                               −
@@ -555,16 +587,16 @@ export default function Builder() {
                               aria-live="polite"
                               style={{ minWidth: '20px', textAlign: 'center' }}
                             >
-                              {effectiveCoolingQty}
+                              {effectiveCaseFanQty}
                             </strong>
 
                             <button
                               type="button"
-                              aria-label="Tambah jumlah cooler"
-                              disabled={effectiveCoolingQty >= maxCoolingQty}
+                              aria-label="Tambah jumlah case fan"
+                              disabled={effectiveCaseFanQty >= maxCaseFanQty}
                               onClick={() =>
-                                setCoolingQty((current) =>
-                                  Math.min(maxCoolingQty, current + 1),
+                                setCaseFanQty((current) =>
+                                  Math.min(maxCaseFanQty, current + 1),
                                 )
                               }
                               style={{
@@ -573,10 +605,10 @@ export default function Builder() {
                                 border: '1px solid var(--sf-border, #444)',
                                 borderRadius: '4px',
                                 cursor:
-                                  effectiveCoolingQty >= maxCoolingQty
+                                  effectiveCaseFanQty >= maxCaseFanQty
                                     ? 'not-allowed'
                                     : 'pointer',
-                                opacity: effectiveCoolingQty >= maxCoolingQty ? 0.5 : 1,
+                                opacity: effectiveCaseFanQty >= maxCaseFanQty ? 0.5 : 1,
                               }}
                             >
                               +

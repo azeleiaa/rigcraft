@@ -6,6 +6,7 @@ import {
   prebuiltProducts,
 } from '../../storefront/data'
 import type { StoreProduct } from '../../storefront/data'
+import { useStoreSettings } from '../../lib/useStoreSettings'
 import {
   ProductCard,
   SectionHeading,
@@ -48,6 +49,7 @@ const gallery = [
 
 export default function Home() {
   const [featuredTab, setFeaturedTab] = useState('Best Seller')
+  const settings = useStoreSettings()
 
   const isPrebuilt = featuredTab === 'Prebuilt Terlaris'
 
@@ -197,7 +199,7 @@ export default function Home() {
             ))}
           </div>
           <div className="sf-showroom-caption">
-            <span><StoreIcon name="pin" /> Mangga Dua, Jakarta Pusat</span>
+            <span><StoreIcon name="pin" /> {settings.address}</span>
             <Link className="sf-text-link" to="/tentang">Lihat lokasi kami <StoreIcon name="arrow" /></Link>
           </div>
         </div>

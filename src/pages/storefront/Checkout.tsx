@@ -10,17 +10,17 @@ import indonesiaRegions from '../../lib/indonesiaRegions.json'
 const shippingOptions = [
   {
     name: 'JNE Reguler (3–5 Hari Kerja)',
-    detail: 'Pengiriman standar dengan asuransi kehilangan komponen penuh.',
+    detail: 'Pengiriman standar ke seluruh Indonesia dengan asuransi kehilangan komponen.',
     price: 25000,
   },
   {
     name: 'SiCepat Express (1–2 Hari Kerja)',
-    detail: 'Prioritas kirim aman sampai ke seluruh Jabodetabek.',
+    detail: 'Prioritas kirim aman untuk area Bali dan sekitarnya.',
     price: 35000,
   },
   {
     name: 'GoSend Same Day (Hari Ini)',
-    detail: 'Instan untuk khusus Jakarta dan sekitarnya (maks. 40km dari HQ).',
+    detail: 'Instan khusus Kota Denpasar dan sekitarnya (maks. 40km dari toko).',
     price: 50000,
   },
 ]
@@ -52,7 +52,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
   })
 }
 
-function QrPayPanel({ orderId, orderNumber, total }: { orderId: string; orderNumber: string; total: number }) {
+function QrPayPanel({ orderId, orderNumber, total, onUploaded }: { orderId: string; orderNumber: string; total: number; onUploaded: () => void }) {
   const [fileName, setFileName] = useState('')
   const [preview, setPreview] = useState('')
   const [notice, setNotice] = useState('')
@@ -83,8 +83,8 @@ function QrPayPanel({ orderId, orderNumber, total }: { orderId: string; orderNum
     setNotice('')
     try {
       await ordersApi.uploadProof(orderId, dataUrl)
-      setNotice('Bukti terkirim. Admin akan memverifikasi, status berubah di Pesanan Saya.')
       ;(window as any).__proofDataUrl = ''
+      onUploaded()
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Gagal mengirim bukti.')
     } finally {
@@ -93,46 +93,49 @@ function QrPayPanel({ orderId, orderNumber, total }: { orderId: string; orderNum
   }
 
   return (
-    <section className="card" style={{ marginTop: 16 }}>
-      <h2>Bayar via QRIS toko</h2>
-      {qris ? (
-        <img src={qris} alt="QRIS toko RigCraft" style={{ maxWidth: 260, width: '100%', borderRadius: 8 }} />
-      ) : (
-        <p>QRIS toko belum dipasang admin. Hubungi admin untuk nomor QRIS.</p>
-      )}
-      {orderNumber && (
-        <p>
-          Nomor pesanan: <strong>{orderNumber}</strong>
-        </p>
-      )}
-      {total > 0 && (
-        <p>
-          Total dibayar (pas, sesuai rincian): <strong>{formatRupiah(total)}</strong>
-        </p>
-      )}
-      <p>
-        <small>Cantumkan nomor pesanan di berita transfer bila memungkinkan.</small>
-      </p>
-      <label>
-        Upload bukti transfer (JPG/PNG, maks 2MB)
-        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile} />
-      </label>
-      {fileName && (
-        <p>
-          <small>{fileName}</small>
-        </p>
-      )}
-      {preview && (
-        <img src={preview} alt="Pratinjau bukti transfer" style={{ maxWidth: 260, width: '100%', borderRadius: 8 }} />
-      )}
-      {notice && (
-        <p className="sf-form-notice" role="status">
-          {notice}
-        </p>
-      )}
-      <button className="sf-button" type="button" onClick={sendProof} disabled={sending}>
-        {sending ? 'Mengirim...' : 'Kirim bukti pembayaran'}
-      </button>
+    <section className="sf-payment-card">
+      <div className="sf-payment-head">
+        <span className="sf-eyebrow">PEMBAYARAN QRIS</span>
+        <h2>Scan QR, lalu unggah bukti</h2>
+        <p>Bayar dengan nominal pas sesuai total di bawah, kemudian unggah foto bukti transfer agar pesanan bisa diproses admin.</p>
+      </div>
+
+      <div className="sf-payment-body">
+        <div className="sf-payment-qr">
+          {qris ? (
+            <img src={qris} alt="QRIS toko RigCraft" />
+          ) : (
+            <p>QRIS toko belum dipasang admin. Hubungi admin untuk nomor QRIS.</p>
+          )}
+          <small>QRIS resmi RigCraft</small>
+        </div>
+
+        <div className="sf-payment-info">
+          <div className="sf-payment-line">
+            <span>Nomor pesanan</span>
+            <strong>{orderNumber}</strong>
+          </div>
+          <div className="sf-payment-line">
+            <span>Total dibayar (pas)</span>
+            <strong className="sf-payment-total">{formatRupiah(total)}</strong>
+          </div>
+          <p className="sf-payment-hint">Cantumkan nomor pesanan di berita transfer bila memungkinkan.</p>
+
+          <label className="sf-proof-upload">
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile} />
+            <span>{fileName ? 'Ganti foto bukti' : 'Pilih foto bukti transfer'}</span>
+          </label>
+          {fileName && <small className="sf-proof-filename">{fileName}</small>}
+
+          {preview && <img className="sf-proof-preview" src={preview} alt="Pratinjau bukti transfer" />}
+          {notice && <p className="sf-form-notice" role="status">{notice}</p>}
+
+          <button className="sf-button" type="button" onClick={sendProof} disabled={sending || !preview}>
+            {sending ? 'Mengirim...' : 'Kirim bukti pembayaran'}
+          </button>
+          <small className="sf-payment-hint">Pesanan baru diproses setelah bukti pembayaran diverifikasi admin.</small>
+        </div>
+      </div>
     </section>
   )
 }
@@ -164,6 +167,7 @@ export default function Checkout() {
     orderNumber: string
     total: number
   } | null>(null)
+  const [proofUploaded, setProofUploaded] = useState(false)
 
   const token = authApi.getToken()
   const user: any = authApi.getUser()
@@ -188,10 +192,10 @@ export default function Checkout() {
   const postalOptions = cityData?.postalCodes ?? []
 
   const discount = voucher?.discount ?? 0
-  const shippingCost =
-    subtotal >= 1500000 ? 0 : shippingOptions[shippingIndex].price
-  // Total yang dibayar via QR statis: produk - voucher + ongkir resmi + jasa rakit opsional.
-  // Backend memvalidasi ulang ongkir (hanya 0/25000/35000/50000) dan biaya rakit.
+  const isDenpasar = /denpasar/i.test(city)
+  const shippingCost = isDenpasar ? 0 : shippingOptions[shippingIndex].price
+  // Total yang dibayar via QR statis: produk - voucher + ongkir + jasa rakit opsional.
+  // Ongkir gratis hanya untuk Kota Denpasar; backend memvalidasi ulang.
   const total = subtotal - discount + shippingCost + assemblyFee
   const shippingLabel = shippingOptions[shippingIndex].name
 
@@ -277,6 +281,9 @@ export default function Checkout() {
           courier: shippingOptions[shippingIndex].name,
           address,
           shippingCost,
+          city,
+          province: provinceName,
+          postal,
         },
 
         // QR statis (bukan Midtrans): user bayar manual lalu upload bukti.
@@ -305,6 +312,7 @@ export default function Checkout() {
       // QR statis: tidak ada popup — order tercatat Menunggu Pembayaran,
       // user bayar manual ke QR toko lalu upload bukti (di halaman sukses).
       setDone({ orderId, orderNumber, total: totalAmount })
+      setProofUploaded(false)
       clearCart()
     } catch (err) {
       setError(
@@ -318,36 +326,44 @@ export default function Checkout() {
   }
 
   if (done) {
+    if (!proofUploaded) {
+      return (
+        <div className="sf-container sf-checkout-complete">
+          <span className="sf-eyebrow">PEMBAYARAN PESANAN</span>
+          <h1>Selesaikan pembayaranmu.</h1>
+          <p className="sf-complete-lead">
+            Pesanan <strong>{done.orderNumber}</strong> sudah dibuat. Scan QRIS, bayar sesuai nominal,
+            lalu unggah bukti transfer agar pesanan dapat diproses.
+          </p>
+
+          <QrPayPanel
+            orderId={done.orderId}
+            orderNumber={done.orderNumber}
+            total={done.total}
+            onUploaded={() => setProofUploaded(true)}
+          />
+
+          <p><Link className="sf-text-link" to="/pesanan-saya">Lihat pesanan saya</Link></p>
+        </div>
+      )
+    }
+
     return (
-      <div className="sf-container sf-checkout-complete">
+      <div className="sf-container sf-checkout-complete sf-checkout-thanks">
         <span className="sf-complete-icon">
           <StoreIcon name="check" />
         </span>
 
-        <span className="sf-eyebrow">PESANAN DITERIMA</span>
+        <span className="sf-eyebrow">BUKTI PEMBAYARAN TERKIRIM</span>
 
         <h1>Terima kasih sudah memilih RigCraft.</h1>
-
-        {done.orderNumber && (
-          <p>
-            Nomor pesanan kamu: <strong>{done.orderNumber}</strong>
-          </p>
-        )}
-
-        {done.total > 0 && (
-          <p>
-            Total tercatat: <strong>{formatRupiah(done.total)}</strong>
-          </p>
-        )}
-
-        <QrPayPanel orderId={done.orderId} orderNumber={done.orderNumber} total={done.total} />
-
-        <p>
-          Kamu juga dapat memeriksa pesanan melalui halaman Pesanan Saya.
+        <p className="sf-complete-lead">
+          Pesanan <strong>{done.orderNumber}</strong> sudah kami terima beserta bukti pembayarannya.
+          Admin akan memverifikasi pembayaranmu. Pantau status pesanan di halaman Pesanan Saya.
         </p>
 
-        <Link className="sf-button" to="/">
-          Kembali ke beranda
+        <Link className="sf-button" to="/pesanan-saya">
+          Lihat Pesanan Saya
         </Link>
       </div>
     )
@@ -553,6 +569,12 @@ export default function Checkout() {
                 <span>02</span>
               </div>
 
+              <p className="sf-shipping-note">
+                {isDenpasar
+                  ? 'Kota Denpasar: gratis ongkir untuk semua kurir di atas.'
+                  : 'Gratis ongkir hanya untuk Kota Denpasar. Wilayah lain dikenakan ongkir sesuai kurir.'}
+              </p>
+
               <div className="sf-choice-list">
                 {shippingOptions.map((option, index) => (
                   <label
@@ -574,7 +596,7 @@ export default function Checkout() {
                     </span>
 
                     <b>
-                      {subtotal >= 1500000
+                      {isDenpasar
                         ? 'GRATIS'
                         : formatRupiah(option.price)}
                     </b>
@@ -700,10 +722,8 @@ export default function Checkout() {
                   <img src={item.product.image} alt="" />
 
                   <span>
-                    <strong>
-                      {item.product.name}
-                      <small>Qty {item.quantity}</small>
-                    </strong>
+                    <strong>{item.product.name}</strong>
+                    <small>× {item.quantity}</small>
                   </span>
 
                   <b>
