@@ -7,6 +7,7 @@ import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
 
 const PAGE_SIZE = 12
 const STATUSES = ['Aktif', 'Draft', 'Nonaktif']
+const UPGRADE_TITLES = ['Upgrade RAM', 'Upgrade Storage', 'Upgrade GPU', 'Upgrade Cooling']
 
 interface AdminProduct {
   id: string
@@ -22,6 +23,46 @@ interface AdminProduct {
   specs: Record<string, any>
   raw: any
 }
+
+interface BenchmarkDraft {
+  gameName: string
+  setting: string
+  avgFps: string
+}
+
+interface UpgradeDraft {
+  title: string
+  description: string
+  additionalPrice: string
+}
+
+interface ProductDraft {
+  name: string
+  type: string
+  category: string
+  brand: string
+  price: string
+  stock: string
+  status: string
+  image: string
+  gallery: string
+  socket: string
+  ramType: string
+  powerWattage: string
+  processor: string
+  gpu: string
+  motherboard: string
+  ram: string
+  storage: string
+  psu: string
+  casing: string
+  cooling: string
+  os: string
+  warranty: string
+  benchmarks: BenchmarkDraft[]
+  upgrades: UpgradeDraft[]
+}
+
 
 function galleryList(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String).map((item) => item.trim()).filter(Boolean)
@@ -46,9 +87,11 @@ function toAdminProduct(p: any): AdminProduct {
   }
 }
 
-const emptyDraft = {
+const emptyDraft: ProductDraft = {
   name: '', type: 'sparepart', category: SPAREPART_ADMIN_CATEGORIES[0], brand: '', price: '', stock: '1',
   status: 'Aktif', image: '', gallery: '', socket: '', ramType: '', powerWattage: '',
+  processor: '', gpu: '', motherboard: '', ram: '', storage: '', psu: '', casing: '', cooling: '', os: '', warranty: '',
+  benchmarks: [], upgrades: [],
 }
 
 const tabs = [
@@ -67,7 +110,7 @@ export default function Products() {
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<AdminProduct | null>(null)
-  const [draft, setDraft] = useState(emptyDraft)
+  const [draft, setDraft] = useState<ProductDraft>(emptyDraft)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -99,6 +142,9 @@ export default function Products() {
   }
 
   function openEdit(product: AdminProduct) {
+    const specs = product.specs ?? {}
+    const rawBenchmarks = Array.isArray(product.raw?.gameBenchmarks) ? product.raw.gameBenchmarks : []
+    const rawUpgrades = Array.isArray(product.raw?.upgradeOptions) ? product.raw.upgradeOptions : []
     setEditing(product)
     setDraft({
       name: product.name,
@@ -110,9 +156,29 @@ export default function Products() {
       status: product.status,
       image: product.image,
       gallery: product.gallery.join('\n'),
-      socket: String(product.specs.socket ?? ''),
-      ramType: String(product.specs.ramType ?? ''),
-      powerWattage: product.specs.powerWattage ? String(product.specs.powerWattage) : '',
+      socket: String(specs.socket ?? ''),
+      ramType: String(specs.ramType ?? ''),
+      powerWattage: specs.powerWattage ? String(specs.powerWattage) : '',
+      processor: String(specs.processor ?? ''),
+      gpu: String(specs.gpu ?? ''),
+      motherboard: String(specs.motherboard ?? ''),
+      ram: String(specs.ram ?? ''),
+      storage: String(specs.storage ?? ''),
+      psu: String(specs.psu ?? ''),
+      casing: String(specs.casing ?? ''),
+      cooling: String(specs.cooling ?? ''),
+      os: String(specs.os ?? ''),
+      warranty: String(specs.warranty ?? ''),
+      benchmarks: rawBenchmarks.map((item: any) => ({
+        gameName: String(item.gameName ?? ''),
+        setting: String(item.setting ?? ''),
+        avgFps: item.avgFps != null ? String(item.avgFps) : '',
+      })),
+      upgrades: rawUpgrades.map((item: any) => ({
+        title: String(item.title ?? UPGRADE_TITLES[0]),
+        description: String(item.description ?? ''),
+        additionalPrice: item.additionalPrice != null ? String(item.additionalPrice) : '',
+      })),
     })
     setFormError('')
     setShowForm(true)
@@ -129,6 +195,39 @@ export default function Products() {
     setDraft({ ...draft, type, category: type === 'prebuilt_pc' ? PREBUILT_CATEGORIES[0] : SPAREPART_ADMIN_CATEGORIES[0] })
   }
 
+  function addBenchmark() {
+    setDraft({ ...draft, benchmarks: [...draft.benchmarks, { gameName: '', setting: '', avgFps: '' }] })
+  }
+
+  function updateBenchmark(index: number, patch: Partial<BenchmarkDraft>) {
+    setDraft({
+      ...draft,
+      benchmarks: draft.benchmarks.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)),
+    })
+  }
+
+  function removeBenchmark(index: number) {
+    setDraft({ ...draft, benchmarks: draft.benchmarks.filter((_, rowIndex) => rowIndex !== index) })
+  }
+
+  function addUpgrade() {
+    setDraft({
+      ...draft,
+      upgrades: [...draft.upgrades, { title: UPGRADE_TITLES[0], description: '', additionalPrice: '' }],
+    })
+  }
+
+  function updateUpgrade(index: number, patch: Partial<UpgradeDraft>) {
+    setDraft({
+      ...draft,
+      upgrades: draft.upgrades.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)),
+    })
+  }
+
+  function removeUpgrade(index: number) {
+    setDraft({ ...draft, upgrades: draft.upgrades.filter((_, rowIndex) => rowIndex !== index) })
+  }
+
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
@@ -136,11 +235,52 @@ export default function Products() {
     if (needsSocket && !draft.socket.trim()) return setFormError('Socket wajib diisi untuk CPU dan Motherboard.')
     if (needsRamType && !draft.ramType) return setFormError('Tipe RAM wajib dipilih untuk Motherboard dan RAM.')
     if (needsWattage && !(Number(draft.powerWattage) > 0)) return setFormError('Daya (watt) wajib diisi untuk GPU, PSU, dan Prebuilt PC.')
+    if (isPrebuilt && !draft.processor.trim()) return setFormError('Processor wajib diisi untuk Prebuilt PC.')
+    if (isPrebuilt && !draft.gpu.trim()) return setFormError('GPU wajib diisi untuk Prebuilt PC.')
 
     const specs: Record<string, any> = { ...(editing?.specs ?? {}) }
     if (needsSocket) specs.socket = draft.socket.trim()
     if (needsRamType) specs.ramType = draft.ramType
     if (needsWattage) specs.powerWattage = Number(draft.powerWattage)
+
+    if (isPrebuilt) {
+      const prebuiltSpecs: Array<[string, string]> = [
+        ['processor', draft.processor],
+        ['gpu', draft.gpu],
+        ['motherboard', draft.motherboard],
+        ['ram', draft.ram],
+        ['storage', draft.storage],
+        ['psu', draft.psu],
+        ['casing', draft.casing],
+        ['cooling', draft.cooling],
+        ['os', draft.os],
+        ['warranty', draft.warranty],
+      ]
+      for (const [key, value] of prebuiltSpecs) {
+        const trimmed = value.trim()
+        if (trimmed) specs[key] = trimmed
+        else delete specs[key]
+      }
+      if (draft.socket.trim()) specs.socket = draft.socket.trim()
+      else delete specs.socket
+      if (draft.ramType) specs.ramType = draft.ramType
+      else delete specs.ramType
+    }
+
+    const benchmarks = draft.benchmarks
+      .filter((row) => row.gameName.trim())
+      .map((row) => ({
+        gameName: row.gameName.trim(),
+        setting: row.setting.trim(),
+        avgFps: Math.max(0, Number(row.avgFps) || 0),
+      }))
+    const upgrades = draft.upgrades
+      .filter((row) => row.title.trim())
+      .map((row) => ({
+        title: row.title.trim(),
+        description: row.description.trim(),
+        additionalPrice: Math.max(0, Number(row.additionalPrice) || 0),
+      }))
 
     const payload: any = {
       name: draft.name.trim(),
@@ -154,9 +294,14 @@ export default function Products() {
     }
     if (draft.image.trim()) payload.image_url = draft.image.trim()
     payload.gallery_images = galleryList(draft.gallery)
-    // Pertahankan data tambahan yang tidak ada di form ini
-    if (editing?.raw?.gameBenchmarks) payload.gameBenchmarks = editing.raw.gameBenchmarks
-    if (editing?.raw?.upgradeOptions) payload.upgradeOptions = editing.raw.upgradeOptions
+    if (isPrebuilt) {
+      payload.gameBenchmarks = benchmarks
+      payload.upgradeOptions = upgrades
+    } else {
+      // Pertahankan data tambahan yang tidak ada di form ini
+      if (editing?.raw?.gameBenchmarks) payload.gameBenchmarks = editing.raw.gameBenchmarks
+      if (editing?.raw?.upgradeOptions) payload.upgradeOptions = editing.raw.upgradeOptions
+    }
 
     setSaving(true)
     try {
@@ -231,6 +376,34 @@ export default function Products() {
             </label>
             <label>URL gambar<input type="url" value={draft.image} onChange={(event) => setDraft({ ...draft, image: event.target.value })} placeholder="https://..." /></label>
             <label className="form-full">Galeri gambar (satu URL per baris)<textarea rows={3} value={draft.gallery} onChange={(event) => setDraft({ ...draft, gallery: event.target.value })} placeholder={'https://...\nhttps://...'} /></label>
+            {isPrebuilt && (
+              <div className="form-section form-full">
+                <h3>Spesifikasi prebuilt</h3>
+                <p>Komponen di bawah tampil di halaman detail produk.</p>
+              </div>
+            )}
+            {isPrebuilt && (
+              <>
+                <label>Processor<input value={draft.processor} onChange={(event) => setDraft({ ...draft, processor: event.target.value })} placeholder="Contoh: AMD Ryzen 7 7800X3D (8 Core / 16 Thread)" /></label>
+                <label>Kartu grafis (GPU)<input value={draft.gpu} onChange={(event) => setDraft({ ...draft, gpu: event.target.value })} placeholder="Contoh: NVIDIA RTX 4070 12GB" /></label>
+                <label>Motherboard<input value={draft.motherboard} onChange={(event) => setDraft({ ...draft, motherboard: event.target.value })} placeholder="Contoh: MSI MAG B650 Tomahawk WiFi" /></label>
+                <label>RAM<input value={draft.ram} onChange={(event) => setDraft({ ...draft, ram: event.target.value })} placeholder="Contoh: 32GB DDR5 6000MHz (2x16GB)" /></label>
+                <label>Storage<input value={draft.storage} onChange={(event) => setDraft({ ...draft, storage: event.target.value })} placeholder="Contoh: 1TB NVMe PCIe Gen4 SSD" /></label>
+                <label>Power supply (PSU)<input value={draft.psu} onChange={(event) => setDraft({ ...draft, psu: event.target.value })} placeholder="Contoh: 750W 80+ Gold Fully Modular" /></label>
+                <label>Casing<input value={draft.casing} onChange={(event) => setDraft({ ...draft, casing: event.target.value })} placeholder="Contoh: NZXT H5 Flow Mid Tower" /></label>
+                <label>Cooling<input value={draft.cooling} onChange={(event) => setDraft({ ...draft, cooling: event.target.value })} placeholder="Contoh: 240mm AIO Liquid Cooler" /></label>
+                <label>OS<input value={draft.os} onChange={(event) => setDraft({ ...draft, os: event.target.value })} placeholder="Contoh: Windows 11 Home (Pre-installed)" /></label>
+                <label>Garansi<input value={draft.warranty} onChange={(event) => setDraft({ ...draft, warranty: event.target.value })} placeholder="Contoh: 2 tahun garansi resmi" /></label>
+                <label>Socket (opsional)<input value={draft.socket} onChange={(event) => setDraft({ ...draft, socket: event.target.value })} placeholder="Contoh: AM5 atau LGA1700" /></label>
+                <label>Tipe RAM (opsional)
+                  <select value={draft.ramType} onChange={(event) => setDraft({ ...draft, ramType: event.target.value })}>
+                    <option value="">Pilih tipe</option>
+                    <option>DDR4</option>
+                    <option>DDR5</option>
+                  </select>
+                </label>
+              </>
+            )}
             {needsSocket && <label>Socket<input value={draft.socket} onChange={(event) => setDraft({ ...draft, socket: event.target.value })} placeholder="Contoh: AM5 atau LGA1700" /></label>}
             {needsRamType && (
               <label>Tipe RAM
@@ -243,6 +416,57 @@ export default function Products() {
             )}
             {needsWattage && <label>Daya (watt)<input min="1" type="number" value={draft.powerWattage} onChange={(event) => setDraft({ ...draft, powerWattage: event.target.value })} placeholder="Contoh: 750" /></label>}
           </div>
+
+          {isPrebuilt && (
+            <>
+              <section className="form-repeat-section">
+                <div className="form-repeat-head">
+                  <div><h3>Benchmark game</h3><p>Opsional. Tampil sebagai grafik performa di halaman detail.</p></div>
+                  <button className="btn btn-outline" type="button" onClick={addBenchmark}><Icon name="plus" /> Tambah benchmark</button>
+                </div>
+                {draft.benchmarks.length === 0 ? (
+                  <p className="form-empty">Belum ada benchmark.</p>
+                ) : (
+                  <div className="form-repeat-rows">
+                    {draft.benchmarks.map((row, index) => (
+                      <div className="form-repeat-row" key={index}>
+                        <label>Game<input value={row.gameName} onChange={(event) => updateBenchmark(index, { gameName: event.target.value })} placeholder="Contoh: Cyberpunk 2077" /></label>
+                        <label>Setting<input value={row.setting} onChange={(event) => updateBenchmark(index, { setting: event.target.value })} placeholder="Contoh: 1440p Ultra" /></label>
+                        <label>Avg FPS<input min="0" type="number" value={row.avgFps} onChange={(event) => updateBenchmark(index, { avgFps: event.target.value })} placeholder="95" /></label>
+                        <button className="form-repeat-remove" type="button" aria-label={`Hapus benchmark ${index + 1}`} onClick={() => removeBenchmark(index)}>×</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="form-repeat-section">
+                <div className="form-repeat-head">
+                  <div><h3>Opsi upgrade</h3><p>Opsional. Ditampilkan sebagai rekomendasi upgrade di halaman detail.</p></div>
+                  <button className="btn btn-outline" type="button" onClick={addUpgrade}><Icon name="plus" /> Tambah upgrade</button>
+                </div>
+                {draft.upgrades.length === 0 ? (
+                  <p className="form-empty">Belum ada opsi upgrade.</p>
+                ) : (
+                  <div className="form-repeat-rows">
+                    {draft.upgrades.map((row, index) => (
+                      <div className="form-repeat-row upgrade" key={index}>
+                        <label>Jenis
+                          <select value={row.title} onChange={(event) => updateUpgrade(index, { title: event.target.value })}>
+                            {UPGRADE_TITLES.map((title) => <option key={title}>{title}</option>)}
+                          </select>
+                        </label>
+                        <label>Deskripsi<input value={row.description} onChange={(event) => updateUpgrade(index, { description: event.target.value })} placeholder="Contoh: Ke 64GB DDR5 6000MHz" /></label>
+                        <label>Harga tambahan (Rp)<input min="0" type="number" value={row.additionalPrice} onChange={(event) => updateUpgrade(index, { additionalPrice: event.target.value })} placeholder="1800000" /></label>
+                        <button className="form-repeat-remove" type="button" aria-label={`Hapus upgrade ${index + 1}`} onClick={() => removeUpgrade(index)}>×</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
           {formError && <p role="alert" style={{ color: 'var(--status-danger)', margin: '8px 0 0' }}>{formError}</p>}
           <div className="form-actions">
             <button className="btn btn-outline" type="button" onClick={closeForm}>Batal</button>
