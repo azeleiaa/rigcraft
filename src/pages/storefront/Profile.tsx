@@ -2,6 +2,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { authApi } from '../../lib/api'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
 
+// Halaman ini sengaja read-only (brief butir 11):
+// edit profil & lupa password butuh endpoint backend yang belum ada:
+//   PUT /auth/profile, POST /auth/forgot-password, POST /auth/reset-password.
+// Jangan implementasikan reset password di frontend (mis. ubah localStorage) —
+// itu pura-pura aman padahal tidak.
+
 export default function Profile() {
   const navigate = useNavigate()
   const token = authApi.getToken()

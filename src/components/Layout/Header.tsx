@@ -31,7 +31,11 @@ export default function Header({ title, subtitle, searchPlaceholder = 'Cari tran
       .getOrders()
       .then((res) => {
         if (cancelled) return
-        const active = (res.data ?? [])
+        const active = [...(res.data ?? [])]
+          .sort((a, b) =>
+            new Date(String(b.created_at ?? b.createdAt ?? b.date ?? 0)).getTime() -
+            new Date(String(a.created_at ?? a.createdAt ?? a.date ?? 0)).getTime(),
+          )
           .map(orderView)
           .filter((order) => ACTIVE_STATUSES.includes(order.status))
           .slice(0, 3)
