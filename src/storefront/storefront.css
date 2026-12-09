@@ -4383,13 +4383,13 @@
 }
 
 .sf-button.sf-button-danger {
-  border-color: var(--status-danger);
-  background: transparent;
-  color: var(--status-danger);
+  border-color: var(--status-danger) !important;
+  background: transparent !important;
+  color: var(--status-danger) !important;
 }
 
 .sf-button.sf-button-danger:hover {
-  background: var(--status-danger-bg);
+  background: var(--status-danger-bg) !important;
 }
 
 /* Popup detail pesanan */
