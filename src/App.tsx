@@ -25,6 +25,14 @@ import NotFound from './pages/storefront/NotFound'
 import { authApi, UNAUTHORIZED_EVENT } from './lib/api'
 import './styles/forms.css'
 
+function RequireUserAuth() {
+  const location = useLocation()
+  if (!authApi.getToken()) {
+    return <Navigate to="/masuk" state={{ from: location.pathname }} replace />
+  }
+  return <Outlet />
+}
+
 function RequireAdminAuth() {
   const location = useLocation()
   const token = authApi.getToken()
@@ -65,7 +73,9 @@ function App() {
           <Route path="/prebuilt-pc" element={<Prebuilt />} />
           <Route path="/prebuilt-pc/:slug" element={<ProductDetail />} />
           <Route path="/produk/:slug" element={<ProductDetail />} />
-          <Route path="/keranjang" element={<Cart />} />
+          <Route element={<RequireUserAuth />}>
+            <Route path="/keranjang" element={<Cart />} />
+          </Route>
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/pesanan-saya" element={<MyOrders />} />
           <Route path="/profil" element={<Profile />} />

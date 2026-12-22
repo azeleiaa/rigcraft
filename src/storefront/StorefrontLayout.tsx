@@ -107,13 +107,15 @@ function StoreHeader() {
   const [, setTick] = useState(0)
   const location = useLocation()
   const navigate = useNavigate()
-  const { count } = useStoreCart()
+  const { count, clearCart } = useStoreCart()
   useEffect(() => setMenuOpen(false), [location.pathname])
 
   // Dibaca setiap render; header ikut render ulang saat rute berubah
   const user: any = authApi.getToken() ? authApi.getUser() : null
 
   function logout() {
+    // Kosongkan keranjang lokal + backend sebelum token dihapus.
+    clearCart()
     authApi.logout()
     window.localStorage.removeItem('rigcraft-auth')
     setMenuOpen(false)
@@ -151,7 +153,7 @@ function StoreHeader() {
               <Link className="sf-button sf-button-small" to="/daftar">Daftar</Link>
             </>
           )}
-          <Link className="sf-cart-link" to="/keranjang" aria-label="Keranjang belanja"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.3a2 2 0 0 0 2-1.6L21 8H6" /><circle cx="10" cy="21" r="1" /><circle cx="18" cy="21" r="1" /></svg><span>Keranjang</span>{count > 0 && <span className="sf-cart-badge" aria-label={`${count} item`}>{count > 99 ? '99+' : count}</span>}</Link>
+          <Link className="sf-cart-link" to={user ? '/keranjang' : '/masuk'} state={user ? undefined : { from: '/keranjang' }} aria-label="Keranjang belanja"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.3a2 2 0 0 0 2-1.6L21 8H6" /><circle cx="10" cy="21" r="1" /><circle cx="18" cy="21" r="1" /></svg><span>Keranjang</span>{count > 0 && <span className="sf-cart-badge" aria-label={`${count} item`}>{count > 99 ? '99+' : count}</span>}</Link>
         </div>
       </div>
     </header>
