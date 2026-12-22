@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { authApi, cartApi, voucherApi } from '../lib/api'
+import { UNAUTHORIZED_EVENT, authApi, cartApi, voucherApi } from '../lib/api'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import type { StoreProduct } from './data'
 import './storefront.css'
@@ -153,7 +153,7 @@ function StoreHeader() {
               <Link className="sf-button sf-button-small" to="/daftar">Daftar</Link>
             </>
           )}
-          <Link className="sf-cart-link" to={user ? '/keranjang' : '/masuk'} state={user ? undefined : { from: '/keranjang' }} aria-label="Keranjang belanja"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.3a2 2 0 0 0 2-1.6L21 8H6" /><circle cx="10" cy="21" r="1" /><circle cx="18" cy="21" r="1" /></svg><span>Keranjang</span>{count > 0 && <span className="sf-cart-badge" aria-label={`${count} item`}>{count > 99 ? '99+' : count}</span>}</Link>
+          <Link className="sf-cart-link" to={user ? '/keranjang' : '/masuk'} state={user ? undefined : { from: '/keranjang' }} aria-label="Keranjang belanja"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.3a2 2 0 0 0 2-1.6L21 8H6" /><circle cx="10" cy="21" r="1" /><circle cx="18" cy="21" r="1" /></svg><span>Keranjang</span>{user && count > 0 && <span className="sf-cart-badge" aria-label={`${count} item`}>{count > 99 ? '99+' : count}</span>}</Link>
         </div>
       </div>
     </header>
@@ -185,13 +185,32 @@ function StoreFooter() {
 }
 
 export default function StorefrontLayout() {
-  const [items, setItems] = useState<CartItem[]>(loadCart)
+  const [items, setItems] = useState<CartItem[]>(() => {
+    // Tamu (belum login) tidak boleh membawa keranjang lama dari sesi sebelumnya.
+    if (!authApi.getToken()) {
+      try { window.localStorage.removeItem(CART_KEY) } catch { /* abaikan */ }
+      return []
+    }
+    return loadCart()
+  })
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(null)
   const subtotal = items.reduce((total, item) => total + item.product.price * item.quantity, 0)
 
   useEffect(() => {
     window.localStorage.setItem(CART_KEY, JSON.stringify(items))
   }, [items])
+
+  // Sesi habis / token tidak valid: kosongkan keranjang agar tidak nyangkut sebagai tamu.
+  useEffect(() => {
+    function clearWhenLoggedOut() {
+      if (!authApi.getToken()) {
+        setItems([])
+        try { window.localStorage.removeItem(CART_KEY) } catch { /* abaikan */ }
+      }
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, clearWhenLoggedOut)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, clearWhenLoggedOut)
+  }, [])
 
   // Subtotal berubah: cek ulang voucher ke server (syarat minimal belanja bisa tidak terpenuhi lagi)
   useEffect(() => {
