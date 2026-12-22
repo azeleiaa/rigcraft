@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { builderApi, productsApi, type BuilderResult } from '../../lib/api'
+import { builderApi, productsApi, type BuilderResult, type ProductFacets } from '../../lib/api'
 import { resolveCategoryKey } from '../../lib/categories'
 import { mapProduct, type MappedProduct } from '../../lib/productMapper'
+import { cachedRequest } from '../../lib/productCache'
 import { formatRupiah } from '../../storefront/data'
 import { useStoreCart } from '../../storefront/StorefrontLayout'
 import { StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
@@ -329,8 +330,28 @@ function hintIncompatible(slotId: string, item: MappedProduct, picked: Record<st
   return false
 }
 
+// Ambil produk hanya untuk kategori yang dibuka; di-cache di memori selama sesi tab
+function loadCategoryProducts(categoryKey: string, dbCategories: string[]): Promise<MappedProduct[]> {
+  const cacheKey = `builder:category:${categoryKey}:${dbCategories.join(',')}`
+  return cachedRequest(
+    cacheKey,
+    () =>
+      productsApi
+        .getAll({ type: 'sparepart', category: dbCategories.join(','), per_page: 500 })
+        .then((res) =>
+          (Array.isArray(res.data) ? res.data : [])
+            .map(mapProduct)
+            .filter((item) => item.type !== 'prebuilt_pc'),
+        ),
+    5 * 60_000,
+  )
+}
+
 export default function Builder() {
-  const [products, setProducts] = useState<MappedProduct[]>([])
+  const [facets, setFacets] = useState<ProductFacets | null>(null)
+  const [productsByCategory, setProductsByCategory] = useState<Record<string, MappedProduct[]>>({})
+  const [categoryLoading, setCategoryLoading] = useState<Record<string, boolean>>({})
+  const [categoryErrors, setCategoryErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState<Record<string, string | null>>({})
@@ -344,21 +365,19 @@ export default function Builder() {
   const { addToCart } = useStoreCart()
   const navigate = useNavigate()
 
-  // Ambil semua sparepart dari backend
+  // Ambil facet kategori dulu (ringan), bukan seluruh 980 produk
   useEffect(() => {
     let cancelled = false
     async function load() {
       setLoading(true)
       setLoadError('')
       try {
-        const res = await productsApi.getAllPages({ type: 'sparepart', per_page: 100 })
+        const res = await productsApi.facets('sparepart')
         if (cancelled) return
-        const list = Array.isArray(res.data) ? res.data : []
-        setProducts(
-          list
-            .map(mapProduct)
-            .filter((item) => item.type !== 'prebuilt_pc'),
-        )
+        setFacets({
+          brands: Array.isArray(res.data?.brands) ? res.data.brands : [],
+          categories: Array.isArray(res.data?.categories) ? res.data.categories : [],
+        })
       } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Gagal memuat komponen.')
       } finally {
@@ -368,6 +387,35 @@ export default function Builder() {
     load()
     return () => { cancelled = true }
   }, [])
+
+  function dbCategoriesFor(categoryKey: string) {
+    return (facets?.categories ?? []).filter((category) => resolveCategoryKey(category) === categoryKey)
+  }
+
+  function slotHasCatalog(categoryKey: string) {
+    return dbCategoriesFor(categoryKey).length > 0
+  }
+
+  function ensureCategoryLoaded(categoryKey: string) {
+    if (productsByCategory[categoryKey] || categoryLoading[categoryKey]) return
+    const dbCategories = dbCategoriesFor(categoryKey)
+    if (dbCategories.length === 0) return
+    setCategoryLoading((prev) => ({ ...prev, [categoryKey]: true }))
+    setCategoryErrors((prev) => ({ ...prev, [categoryKey]: '' }))
+    loadCategoryProducts(categoryKey, dbCategories)
+      .then((list) => {
+        setProductsByCategory((prev) => ({ ...prev, [categoryKey]: list }))
+      })
+      .catch((err) => {
+        setCategoryErrors((prev) => ({
+          ...prev,
+          [categoryKey]: err instanceof Error ? err.message : 'Gagal memuat komponen.',
+        }))
+      })
+      .finally(() => {
+        setCategoryLoading((prev) => ({ ...prev, [categoryKey]: false }))
+      })
+  }
 
   useLayoutEffect(() => {
     const page = document.querySelector<HTMLElement>('.sf-builder-page')
@@ -387,23 +435,20 @@ export default function Builder() {
     return () => observer.disconnect()
   }, [])
 
-  // Kelompokkan produk ke slot berdasar kunci kategori terpusat
+  // Kelompokkan produk yang sudah dimuat ke slot berdasar kunci kategori terpusat
   // (resolveCategoryKey menangani label mentah backend maupun label tampil)
   const optionsBySlot = useMemo(() => {
     const map: Record<string, MappedProduct[]> = {}
     for (const slot of slots) map[slot.id] = []
-    for (const product of products) {
-      const categoryKey = resolveCategoryKey(product.category)
-      if (categoryKey === 'cooling') {
-        const target = isCaseFanProduct(product) ? 'casefan' : 'cooling'
-        map[target].push(product)
-        continue
-      }
-      const slot = slots.find((s) => s.categoryKey === categoryKey)
-      if (slot) map[slot.id].push(product)
+    for (const slot of slots) {
+      const list = productsByCategory[slot.categoryKey] ?? []
+      if (!list.length) continue
+      if (slot.id === 'casefan') map.casefan = list.filter(isCaseFanProduct)
+      else if (slot.categoryKey === 'cooling') map.cooling = list.filter((item) => !isCaseFanProduct(item))
+      else map[slot.id] = list
     }
     return map
-  }, [products])
+  }, [productsByCategory])
 
   const picked: Record<string, MappedProduct | undefined> = {}
   for (const slot of slots) {
@@ -448,9 +493,9 @@ export default function Builder() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionsBySlot, JSON.stringify(selected), validation?.recommendedPsuWattage])
 
-  const unavailableSlots = slots.filter((slot) => !slot.optional && (optionsBySlot[slot.id] ?? []).length === 0)
+  const unavailableSlots = slots.filter((slot) => !slot.optional && !slotHasCatalog(slot.categoryKey))
   const requiredSlots = slots.filter((slot) => !slot.optional)
-  const availableRequiredSlots = requiredSlots.filter((slot) => (optionsBySlot[slot.id] ?? []).length > 0)
+  const availableRequiredSlots = requiredSlots.filter((slot) => slotHasCatalog(slot.categoryKey))
   const requiredCount = availableRequiredSlots.length
   const selectedCount = availableRequiredSlots.filter((slot) => picked[slot.id]).length
   const maxCaseFanQty = Math.max(1, Math.min(99, Number(picked.casefan?.stock ?? 1)))
@@ -597,13 +642,20 @@ export default function Builder() {
           {!loading && loadError && <div className="sf-empty-results"><StoreIcon name="search" /><h2>Gagal memuat komponen</h2><p>{loadError}</p></div>}
 
           {!loading && !loadError && slots
-            .filter((slot) => !slot.optional || (optionsBySlot[slot.id] ?? []).length > 0)
+            .filter((slot) => {
+              if (!slotHasCatalog(slot.categoryKey)) return !slot.optional
+              if (slot.optional) return (optionsBySlot[slot.id] ?? []).length > 0
+              return true
+            })
             .map((slot, index) => {
             const options = sortedBySlot[slot.id] ?? []
+            const categoryKey = slot.categoryKey
+            const isCategoryLoading = Boolean(categoryLoading[categoryKey])
+            const categoryError = categoryErrors[categoryKey] ?? ''
             const compatibleCount = options.filter((item) => item.status !== 'Habis' && !hintIncompatible(slot.id, item, picked)).length
             const option = picked[slot.id]
             const isOpen = openId === slot.id
-            const unavailable = options.length === 0
+            const unavailable = !slotHasCatalog(categoryKey)
 
             return (
               <div className="sf-builder-part-wrap" key={slot.id}>
@@ -614,8 +666,8 @@ export default function Builder() {
                   </span>
                   <div className="sf-builder-part-info">
                     <small>{slot.label.toUpperCase()}</small>
-                    <strong>{option?.name ?? (unavailable ? 'Belum tersedia di katalog' : 'Belum dipilih')}</strong>
-                    <span>{option ? specLine(option) : unavailable ? 'Produk belum ditambahkan di backend' : 'Pilih komponen yang kompatibel'}</span>
+                    <strong>{option?.name ?? (unavailable ? 'Belum tersedia di katalog' : isCategoryLoading ? 'Memuat komponen...' : 'Belum dipilih')}</strong>
+                    <span>{option ? specLine(option) : unavailable ? 'Produk belum ditambahkan di backend' : isCategoryLoading ? 'Mengambil data dari server...' : 'Pilih komponen yang kompatibel'}</span>
                   </div>
                   <div className="sf-builder-part-price">
                     {option ? (
@@ -646,7 +698,14 @@ export default function Builder() {
                     className="sf-part-trigger"
                     aria-expanded={isOpen}
                     disabled={unavailable}
-                    onClick={() => setOpenId(isOpen ? null : slot.id)}
+                    onClick={() => {
+                      if (isOpen) {
+                        setOpenId(null)
+                        return
+                      }
+                      setOpenId(slot.id)
+                      ensureCategoryLoaded(categoryKey)
+                    }}
                   >
                     {unavailable ? 'Belum tersedia' : option ? 'Ganti Part' : 'Pilih Part'}
                     {!unavailable && <span className="sf-part-trigger-arrow" aria-hidden="true">{isOpen ? '▴' : '▾'}</span>}
@@ -655,43 +714,60 @@ export default function Builder() {
 
                 {isOpen && (
                   <div className="sf-pick-panel">
-                    <div className="sf-pick-panel-head">
-                      <span>Menampilkan <strong>{options.length}</strong> {slot.label}{compatibleCount > 0 && compatibleCount < options.length ? <> · <strong>{compatibleCount} cocok</strong> dengan pilihanmu</> : null}</span>
-                      {option && <button type="button" onClick={() => choose(slot.id, null)}>Hapus pilihan</button>}
-                    </div>
-                    <div className="sf-pick-grid">
-                      {options.map((item) => {
-                        const isSelected = option?.id === item.id
-                        const soldOut = item.status === 'Habis'
-                        const incompatible = !isSelected && hintIncompatible(slot.id, item, picked)
+                    {isCategoryLoading ? (
+                      <div className="sf-pick-panel-head">
+                        <span>Memuat {slot.label} dari server...</span>
+                      </div>
+                    ) : categoryError ? (
+                      <div className="sf-pick-panel-head">
+                        <span>Gagal memuat {slot.label}: {categoryError}</span>
+                        <button type="button" onClick={() => ensureCategoryLoaded(categoryKey)}>Coba lagi</button>
+                      </div>
+                    ) : options.length === 0 ? (
+                      <div className="sf-pick-panel-head">
+                        <span>Belum ada produk {slot.label} di katalog.</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="sf-pick-panel-head">
+                          <span>Menampilkan <strong>{options.length}</strong> {slot.label}{compatibleCount > 0 && compatibleCount < options.length ? <> · <strong>{compatibleCount} cocok</strong> dengan pilihanmu</> : null}</span>
+                          {option && <button type="button" onClick={() => choose(slot.id, null)}>Hapus pilihan</button>}
+                        </div>
+                        <div className="sf-pick-grid">
+                          {options.map((item) => {
+                            const isSelected = option?.id === item.id
+                            const soldOut = item.status === 'Habis'
+                            const incompatible = !isSelected && hintIncompatible(slot.id, item, picked)
 
-                        return (
-                          <button
-                            type="button"
-                            key={item.id}
-                            disabled={soldOut}
-                            className={`sf-pick-card ${isSelected ? 'is-selected' : ''} ${incompatible || soldOut ? 'is-incompatible' : ''}`}
-                            onClick={() => choose(slot.id, item.id)}
-                          >
-                            <span className="sf-pick-media">
-                              {item.image ? <img src={item.image} alt={item.name} loading="lazy" /> : <StoreIcon name={iconFor(slot.id)} />}
-                              {isSelected && <span className="sf-pick-badge">DIPILIH</span>}
-                              {!isSelected && soldOut && <span className="sf-pick-badge is-warning">HABIS</span>}
-                              {!isSelected && !soldOut && incompatible && <span className="sf-pick-badge is-warning">TIDAK COCOK</span>}
-                            </span>
-                            <span className="sf-pick-tag">{slot.label.toUpperCase()}</span>
-                            <strong className="sf-pick-name">{cleanDisplayName(item.name, item.category)}</strong>
-                            <span className="sf-pick-spec">{friendlySpec(item)}</span>
-                            <span className="sf-pick-foot">
-                              <span><small>Harga</small><b>{formatRupiah(item.price)}</b></span>
-                              <span className="sf-icon-add sf-pick-add" aria-hidden="true">
-                                <StoreIcon name={isSelected ? 'check' : 'plus'} />
-                              </span>
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
+                            return (
+                              <button
+                                type="button"
+                                key={item.id}
+                                disabled={soldOut}
+                                className={`sf-pick-card ${isSelected ? 'is-selected' : ''} ${incompatible || soldOut ? 'is-incompatible' : ''}`}
+                                onClick={() => choose(slot.id, item.id)}
+                              >
+                                <span className="sf-pick-media">
+                                  {item.image ? <img src={item.image} alt={item.name} loading="lazy" /> : <StoreIcon name={iconFor(slot.id)} />}
+                                  {isSelected && <span className="sf-pick-badge">DIPILIH</span>}
+                                  {!isSelected && soldOut && <span className="sf-pick-badge is-warning">HABIS</span>}
+                                  {!isSelected && !soldOut && incompatible && <span className="sf-pick-badge is-warning">TIDAK COCOK</span>}
+                                </span>
+                                <span className="sf-pick-tag">{slot.label.toUpperCase()}</span>
+                                <strong className="sf-pick-name">{cleanDisplayName(item.name, item.category)}</strong>
+                                <span className="sf-pick-spec">{friendlySpec(item)}</span>
+                                <span className="sf-pick-foot">
+                                  <span><small>Harga</small><b>{formatRupiah(item.price)}</b></span>
+                                  <span className="sf-icon-add sf-pick-add" aria-hidden="true">
+                                    <StoreIcon name={isSelected ? 'check' : 'plus'} />
+                                  </span>
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

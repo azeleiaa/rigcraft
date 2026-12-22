@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { productsApi } from '../../lib/api'
+import { productsApi, type ProductFacets } from '../../lib/api'
 import { ProductCard, StoreBreadcrumb, StoreIcon } from '../../storefront/StorefrontUI'
 import { resolveCategoryKey, SPAREPART_CATEGORY_GROUPS } from '../../lib/categories'
 import { ProductGridSkeleton } from '../../components/Skeleton'
@@ -44,87 +44,145 @@ export default function Catalog() {
   })
   const [activeBrands, setActiveBrands] = useState<string[]>([])
   const [maximumPrice, setMaximumPrice] = useState('50000000')
+  const [debouncedMaxPrice, setDebouncedMaxPrice] = useState('50000000')
   const [sort, setSort] = useState('lowest')
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [page, setPage] = useState(1)
   const [products, setProducts] = useState<MappedProduct[]>([])
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [facets, setFacets] = useState<ProductFacets | null>(null)
+  const [facetsError, setFacetsError] = useState('')
   const selectedCategory = params.get('kategori')
   const selectedCategoryKey = resolveCategoryKey(selectedCategory)
-  const categories = SPAREPART_CATEGORY_GROUPS.map((category) => ({
-  key: category.key,
-  label: category.label,
-  keys: category.aliases,
-}))
 
-const effectiveMaxPrice = maximumPrice.trim() === ''
-  ? Infinity
-  : Number(maximumPrice)
+  // Ambil daftar brand & kategori untuk filter (sekali, tidak perlu semua produk)
+  useEffect(() => {
+    let cancelled = false
+    productsApi.facets('sparepart')
+      .then((res) => {
+        if (cancelled) return
+        setFacets({
+          brands: Array.isArray(res.data?.brands) ? res.data.brands : [],
+          categories: Array.isArray(res.data?.categories) ? res.data.categories : [],
+        })
+      })
+      .catch((err) => {
+        if (!cancelled) setFacetsError(err instanceof Error ? err.message : 'Gagal memuat filter produk.')
+      })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
+    if (!selectedCategoryKey) return
+    setActiveCategories((current) => (
+      current.length === 1 && current[0] === selectedCategoryKey ? current : [selectedCategoryKey]
+    ))
+    setPage(1)
+  }, [selectedCategoryKey])
+
+  // Debounce pencarian & harga maksimal supaya tidak request tiap ketikan/geseran
+  useEffect(() => {
+    const nextQuery = query.trim()
+    const nextMax = maximumPrice.trim()
+    if (nextQuery === debouncedQuery && nextMax === debouncedMaxPrice) return
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(nextQuery)
+      setDebouncedMaxPrice(nextMax)
+      setPage(1)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [query, maximumPrice, debouncedQuery, debouncedMaxPrice])
+
+  // Daftar brand diambil dari facet backend (semua brand yang punya produk)
+  const brands = useMemo(
+    () => [...(facets?.brands ?? [])].sort((a, b) => a.localeCompare(b)),
+    [facets],
+  )
+
+  // Petakan kategori grup (CPU/GPU/...) ke nilai kategori asli di MongoDB
+  const categoryValues = useMemo(() => {
+    if (!facets || activeCategories.length === 0) return []
+    return facets.categories.filter((category) => {
+      const key = resolveCategoryKey(category)
+      return key !== null && activeCategories.includes(key)
+    })
+  }, [facets, activeCategories])
+
+  // Filter, sorting, dan pagination dikerjakan server (index MongoDB terpakai)
+  useEffect(() => {
+    if (facetsError) {
+      setError(facetsError)
+      setLoading(false)
+      setProducts([])
+      setTotal(0)
+      setTotalPages(1)
+      return
+    }
+    if (!facets) return
+
+    if (activeCategories.length > 0 && categoryValues.length === 0) {
+      setError('')
+      setProducts([])
+      setTotal(0)
+      setTotalPages(1)
+      setLoading(false)
+      return
+    }
+
     let cancelled = false
     async function load() {
       setLoading(true)
       setError('')
       try {
-        const res = await productsApi.getAllPages({ type: 'sparepart', per_page: 100 })
+        const maxPrice = debouncedMaxPrice.trim() === '' ? undefined : Number(debouncedMaxPrice)
+        const res = await productsApi.getAll({
+          type: 'sparepart',
+          page,
+          per_page: PAGE_SIZE,
+          sort,
+          ...(categoryValues.length ? { category: categoryValues.join(',') } : {}),
+          ...(activeBrands.length ? { brand: activeBrands.join(',') } : {}),
+          ...(debouncedQuery ? { search: debouncedQuery } : {}),
+          ...(maxPrice !== undefined && Number.isFinite(maxPrice) ? { max_price: maxPrice } : {}),
+        })
         if (cancelled) return
         const list = Array.isArray(res.data) ? res.data : []
-        setProducts(
-          list
-            .map(mapProduct)
-            .filter((p) => p.type !== 'prebuilt_pc'),
+        const meta = res.meta
+        const metaTotal = Number(meta?.total ?? list.length)
+        const metaPages = Math.max(
+          1,
+          Number(meta?.total_pages ?? meta?.last_page ?? (Math.ceil(metaTotal / PAGE_SIZE) || 1)),
         )
+        setProducts(list.map(mapProduct).filter((p) => p.type !== 'prebuilt_pc'))
+        setTotal(metaTotal)
+        setTotalPages(metaPages)
+        if (page > metaPages) setPage(metaPages)
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Gagal memuat produk.')
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Gagal memuat produk.')
+          setProducts([])
+          setTotal(0)
+          setTotalPages(1)
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
     }
     load()
     return () => { cancelled = true }
-  }, [])
+  }, [facets, facetsError, categoryValues, activeBrands, activeCategories, debouncedQuery, debouncedMaxPrice, page, sort])
 
-  useEffect(() => {
-    if (!selectedCategoryKey) return
-    setActiveCategories([selectedCategoryKey])
-  }, [selectedCategoryKey])
-
-  // Daftar brand diambil dari data yang benar-benar ada
-  const brands = useMemo(
-    () => Array.from(new Set(products.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
-    [products],
-  )
-
-  const visibleProducts = useMemo(() => {
-    const filtered = products.filter((product) => {
-      const category = String(product.category).toLowerCase()
-      const searchText = `${product.name} ${product.description} ${product.category} ${product.brand}`.toLowerCase()
-      const matchesSearch = searchText.includes(query.trim().toLowerCase())
-      const matchesPrice = product.price <= effectiveMaxPrice
-      const matchesCategory =
-        activeCategories.length === 0 ||
-        categories.some((c) => activeCategories.includes(c.key) && c.keys.some((k) => category.includes(k)))
-      const wanted = selectedCategory?.toLowerCase().replace('vga', 'gpu')
-      const matchesSelected = !wanted || category.includes(wanted) || categories.some((c) => c.keys.includes(wanted) && c.keys.some((k) => category.includes(k)))
-      const matchesBrand = activeBrands.length === 0 || activeBrands.includes(product.brand)
-      return matchesSearch && matchesPrice && matchesCategory && matchesSelected && matchesBrand
-    })
-    return [...filtered].sort((left, right) => sort === 'highest' ? right.price - left.price : left.price - right.price)
-  }, [products, activeBrands, activeCategories, maximumPrice, query, selectedCategory, sort])
-
-  const totalPages = Math.max(1, Math.ceil(visibleProducts.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
-  const pagedProducts = visibleProducts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1)
     .filter((number) => totalPages <= 7 || number === 1 || number === totalPages || Math.abs(number - currentPage) <= 1)
 
-  // Kembali ke halaman 1 setiap filter berubah
-  useEffect(() => { setPage(1) }, [activeBrands, activeCategories, effectiveMaxPrice, query, selectedCategory, sort])
-
   function toggleFilter(value: string, current: string[], update: (next: string[]) => void) {
     update(current.includes(value) ? current.filter((item) => item !== value) : [...current, value])
+    setPage(1)
   }
 
   function toggleCategory(key: string) {
@@ -139,11 +197,20 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
   function resetAll() {
     setActiveCategories([])
     setActiveBrands([])
-    setMaximumPrice('')
+    setMaximumPrice('50000000')
+    setDebouncedMaxPrice('50000000')
     setQuery('')
+    setDebouncedQuery('')
+    setPage(1)
     const nextParams = new URLSearchParams(params)
     nextParams.delete('kategori')
     setParams(nextParams, { replace: true })
+  }
+
+  function clearQuery() {
+    setQuery('')
+    setDebouncedQuery('')
+    setPage(1)
   }
 
   return (
@@ -163,11 +230,15 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
             type="search"
             aria-label="Cari komponen"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value
+              setQuery(value)
+              if (value.trim() === '') clearQuery()
+            }}
             placeholder="Cari komponen, contoh: RTX 4070, DDR5, Ryzen..."
           />
           {query && (
-            <button type="button" className="sf-bigsearch-clear" aria-label="Hapus pencarian" onClick={() => setQuery('')}>✕</button>
+            <button type="button" className="sf-bigsearch-clear" aria-label="Hapus pencarian" onClick={clearQuery}>✕</button>
           )}
         </label>
       </div>
@@ -176,7 +247,7 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
         <aside className="sf-filter-panel">
           <div className="sf-filter-heading">
             <h2>Filter Part</h2>
-            <button type="button" onClick={() => { setActiveCategories([]); setActiveBrands([]); setMaximumPrice('50000000'); setQuery('') }}>Reset Semua</button>
+            <button type="button" onClick={resetAll}>Reset Semua</button>
           </div>
           <fieldset>
             <legend>Kategori</legend>
@@ -202,11 +273,11 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
           )}
           <fieldset>
             <legend>Kisaran Harga</legend>
-            <div className="sf-range-value"><span>Rp 0</span><span>{Number(maximumPrice).toLocaleString('id-ID')}</span></div>
-            <input className="sf-range" type="range" min="500000" max="50000000" step="500000" value={maximumPrice} onChange={(event) => setMaximumPrice(event.target.value)} aria-label="Harga maksimal" />
+            <div className="sf-range-value"><span>Rp 0</span><span>{maximumPrice.trim() === '' ? 'Tanpa batas' : Number(maximumPrice).toLocaleString('id-ID')}</span></div>
+            <input className="sf-range" type="range" min="500000" max="50000000" step="500000" value={maximumPrice || '50000000'} onChange={(event) => setMaximumPrice(event.target.value)} aria-label="Harga maksimal" />
             <div className="sf-price-inputs">
               <label>Min<input type="number" value="0" readOnly /></label>
-              <label>Maks<input type="number" value={effectiveMaxPrice} onChange={(event) => setMaximumPrice(event.target.value)} /></label>
+              <label>Maks<input type="number" value={maximumPrice} onChange={(event) => setMaximumPrice(event.target.value)} /></label>
             </div>
           </fieldset>
           <div className="sf-filter-help"><StoreIcon name="support" /><span>Butuh rekomendasi part?<Link to="/rakit-pc">Tanya builder kami</Link></span></div>
@@ -214,9 +285,9 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
 
         <div className="sf-catalog-results">
           <div className="sf-catalog-toolbar">
-            <p>Menampilkan <strong>{loading ? '...' : visibleProducts.length}</strong> komponen</p>
+            <p>Menampilkan <strong>{loading ? '...' : total}</strong> komponen</p>
             <label>Urutkan
-              <select value={sort} onChange={(event) => setSort(event.target.value)}>
+              <select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}>
                 <option value="lowest">Harga Terendah</option>
                 <option value="highest">Harga Tertinggi</option>
               </select>
@@ -229,8 +300,8 @@ const effectiveMaxPrice = maximumPrice.trim() === ''
             <div className="sf-empty-results"><StoreIcon name="search" /><h2>Gagal memuat produk</h2><p>{error}</p></div>
           )}
 
-          {!loading && !error && (pagedProducts.length
-            ? <div className="sf-product-grid sf-catalog-grid">{pagedProducts.map((product) => <ProductCard product={product} key={product.id} />)}</div>
+          {!loading && !error && (products.length
+            ? <div className="sf-product-grid sf-catalog-grid">{products.map((product) => <ProductCard product={product} key={product.id} />)}</div>
             : <div className="sf-empty-results"><StoreIcon name="search" /><h2>Komponen tidak ditemukan</h2><p>Coba ubah kata kunci, kategori, brand, atau kisaran harga.</p></div>)}
 
           {!loading && !error && totalPages > 1 && (

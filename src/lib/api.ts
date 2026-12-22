@@ -2,6 +2,7 @@
 // RigCraft — REST API Client (Laravel + MongoDB Decoupled Backend)
 // Based on SRS §3.3 Spesifikasi Endpoint RESTful API
 // ============================================================
+import { cachedRequest } from './productCache'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
 const TOKEN_KEY = 'rigcraft_token'
@@ -194,6 +195,11 @@ export interface ProductQueryParams {
 }
 
 
+export interface ProductFacets {
+  brands: string[]
+  categories: string[]
+}
+
 export const productsApi = {
   async getAll(params: ProductQueryParams = {}) {
     const query = new URLSearchParams()
@@ -207,6 +213,13 @@ export const productsApi = {
       data: any[]
       meta?: ProductListMeta
     }>(`/products${qs}`)
+  },
+
+  /** Daftar brand & kategori untuk filter katalog (tanpa ambil semua produk). */
+  async facets(type = 'sparepart'): Promise<{ success: boolean; data: ProductFacets }> {
+    return cachedRequest(`facets:${type}`, () =>
+      request<{ success: boolean; data: ProductFacets }>(`/products/facets?type=${encodeURIComponent(type)}`),
+    )
   },
 
   /**
