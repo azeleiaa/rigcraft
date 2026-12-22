@@ -85,6 +85,25 @@ function toCartProduct(product: StoreProduct): CartProduct {
   }
 }
 
+// Ubah item dari GET /cart (backend) menjadi bentuk CartItem frontend.
+function fromServerCartItem(item: any): CartItem | null {
+  const slug = String(item?.productId ?? item?._id ?? '')
+  if (!slug) return null
+  const product: CartProduct = {
+    slug,
+    name: String(item?.name ?? ''),
+    category: String(item?.category ?? ''),
+    price: Number(item?.price ?? 0),
+    description: '',
+    image: String(item?.image_url ?? item?.image ?? ''),
+    status: 'Tersedia',
+    type: item?.type ? String(item.type) : undefined,
+    stock: item?.stock !== undefined && item?.stock !== null ? Number(item.stock) : undefined,
+    orderable: true,
+  }
+  return { product, quantity: Number(item?.quantity ?? 1) }
+}
+
 function discountFrom(data: { discountPercentage?: number; discountAmount?: number }, subtotal: number) {
   const amount = Number(data.discountAmount ?? 0)
   if (amount > 0) return Math.min(amount, subtotal)
@@ -114,10 +133,12 @@ function StoreHeader() {
   const user: any = authApi.getToken() ? authApi.getUser() : null
 
   function logout() {
-    // Kosongkan keranjang lokal + backend sebelum token dihapus.
-    clearCart()
+    // Logout dulu supaya token hilang, lalu bersihkan tampilan lokal saja.
+    // Cart di backend tetap disimpan agar muncul lagi saat login berikutnya.
     authApi.logout()
+    clearCart()
     window.localStorage.removeItem('rigcraft-auth')
+    try { window.localStorage.removeItem(CART_KEY) } catch { /* abaikan */ }
     setMenuOpen(false)
     setTick((value) => value + 1)
     navigate('/')
@@ -195,10 +216,57 @@ export default function StorefrontLayout() {
   })
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(null)
   const subtotal = items.reduce((total, item) => total + item.product.price * item.quantity, 0)
+  const location = useLocation()
+  const [authToken, setAuthToken] = useState<string | null>(() => authApi.getToken())
+
+  async function restoreServerCart() {
+    if (!authApi.getToken()) return
+    try {
+      const res = await cartApi.get()
+      const serverItems = Array.isArray(res.data?.items) ? res.data.items : []
+      const mapped = serverItems
+        .map(fromServerCartItem)
+        .filter((item): item is CartItem => Boolean(item))
+      setItems(mapped)
+    } catch {
+      // Gagal ambil cart server: biarkan cache lokal tetap tampil.
+    }
+  }
 
   useEffect(() => {
     window.localStorage.setItem(CART_KEY, JSON.stringify(items))
   }, [items])
+
+  // Saat halaman dibuka dalam keadaan sudah login, ambil cart dari backend.
+  useEffect(() => {
+    if (authApi.getToken()) void restoreServerCart()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Login / logout / sesi berakhir: sesuaikan cart dengan status login terbaru.
+  useEffect(() => {
+    const token = authApi.getToken()
+    if (token === authToken) return
+    setAuthToken(token)
+    if (token) {
+      // Kalau tamu sempat menambah barang lalu login, gabungkan dulu ke cart server.
+      const guestItems = items.filter((item) => isOrderable(item.product))
+      if (guestItems.length > 0) {
+        void (async () => {
+          await Promise.all(
+            guestItems.map((item) => cartApi.add(item.product.slug, item.quantity).catch(() => {})),
+          )
+          await restoreServerCart()
+        })()
+      } else {
+        void restoreServerCart()
+      }
+    } else {
+      setItems([])
+      try { window.localStorage.removeItem(CART_KEY) } catch { /* abaikan */ }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key, authToken])
 
   // Sesi habis / token tidak valid: kosongkan keranjang agar tidak nyangkut sebagai tamu.
   useEffect(() => {
@@ -261,12 +329,19 @@ export default function StorefrontLayout() {
 
   function setQuantity(slug: string, quantity: number) {
     if (quantity < 1) return
+    const target = items.find((item) => item.product.slug === slug)
     setItems((current) => current.map((item) => item.product.slug === slug ? { ...item, quantity } : item))
+    if (target && isOrderable(target.product) && authApi.getToken()) {
+      void cartApi.update(slug, quantity).catch(() => {})
+    }
   }
 
   function removeFromCart(slug: string) {
+    const target = items.find((item) => item.product.slug === slug)
     setItems((current) => current.filter((item) => item.product.slug !== slug))
-    void cartApi.remove(slug).catch(() => {})
+    if (target && isOrderable(target.product) && authApi.getToken()) {
+      void cartApi.remove(slug).catch(() => {})
+    }
   }
 
   async function applyVoucher(code: string) {
