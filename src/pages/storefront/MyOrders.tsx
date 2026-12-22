@@ -49,12 +49,28 @@ function toMyOrder(o: any): MyOrder {
 const STATUS_FILTERS: Array<{ label: string; match: (status: string) => boolean }> = [
   { label: 'Semua', match: () => true },
   { label: 'Perlu dibayar', match: (status) => status === 'Menunggu Pembayaran' },
+  { label: 'Verifikasi', match: (status) => status === 'Menunggu Verifikasi Pembayaran' },
   { label: 'Diproses', match: (status) => status === 'Diproses' || status === 'Dikirim' },
   { label: 'Selesai', match: (status) => status === 'Selesai' },
   { label: 'Dibatalkan', match: (status) => status === 'Dibatalkan' },
 ]
 
 const REVIEWABLE_STATUSES = ['Diproses', 'Dikirim', 'Selesai']
+const CANCELABLE_STATUSES = ['Diproses', 'Menunggu Pembayaran', 'Menunggu Verifikasi Pembayaran']
+const PROOF_STATUSES = ['Menunggu Pembayaran', 'Menunggu Verifikasi Pembayaran']
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (file.size > 2 * 1024 * 1024) {
+      reject(new Error('Ukuran gambar maksimal 2MB.'))
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(new Error('Gagal membaca gambar.'))
+    reader.readAsDataURL(file)
+  })
+}
 
 // Midtrans Snap (popup bayar). Client key publik, aman di frontend.
 const MIDTRANS_CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || ''
@@ -97,6 +113,47 @@ export default function MyOrders() {
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewedKeys, setReviewedKeys] = useState<string[]>([])
 
+  // Upload bukti pembayaran QRIS dari popup detail pesanan.
+  const [proofDataUrl, setProofDataUrl] = useState('')
+  const [proofFileName, setProofFileName] = useState('')
+  const [proofNotice, setProofNotice] = useState('')
+  const [proofBusy, setProofBusy] = useState(false)
+
+  async function onProofFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setProofNotice('')
+    try {
+      const dataUrl = await readFileAsDataUrl(file)
+      setProofDataUrl(dataUrl)
+      setProofFileName(file.name)
+    } catch (err) {
+      setProofNotice(err instanceof Error ? err.message : 'Gagal membaca gambar.')
+    }
+  }
+
+  async function submitProof(order: MyOrder) {
+    if (!proofDataUrl) {
+      setProofNotice('Pilih foto bukti transfer dulu.')
+      return
+    }
+    setProofBusy(true)
+    setProofNotice('')
+    try {
+      await ordersApi.uploadProof(order.id, proofDataUrl)
+      const updated: MyOrder = { ...order, status: 'Menunggu Verifikasi Pembayaran' }
+      setOrders((current) => current.map((item) => (item.id === order.id ? updated : item)))
+      setDetailOrder(updated)
+      setProofDataUrl('')
+      setProofFileName('')
+      setProofNotice('Bukti pembayaran terkirim. Menunggu verifikasi admin.')
+    } catch (err) {
+      setProofNotice(err instanceof Error ? err.message : 'Gagal mengirim bukti pembayaran.')
+    } finally {
+      setProofBusy(false)
+    }
+  }
+
   async function load() {
     setLoading(true)
     setError('')
@@ -131,6 +188,9 @@ export default function MyOrders() {
     setDetailOrder(order)
     setReviewKey('')
     setReviewNotice('')
+    setProofDataUrl('')
+    setProofFileName('')
+    setProofNotice('')
   }
 
   function openReview(order: MyOrder, item: MyOrderItem, index: number) {
@@ -167,7 +227,7 @@ export default function MyOrders() {
   }
 
   async function cancelOrder(order: MyOrder) {
-    if (!['Diproses', 'Menunggu Pembayaran'].includes(order.status)) return
+    if (!CANCELABLE_STATUSES.includes(order.status)) return
     if (!window.confirm(`Batalkan pesanan ${order.number}?`)) return
     setCancellingId(order.id)
     setNotice('')
@@ -357,6 +417,33 @@ export default function MyOrders() {
               </div>
             </div>
 
+            {PROOF_STATUSES.includes(detailOrder.status) && (
+              <div className="sf-order-modal-section">
+                <h3>Pembayaran QRIS</h3>
+                <p className="sf-order-modal-text">
+                  {detailOrder.status === 'Menunggu Pembayaran'
+                    ? 'Belum ada bukti pembayaran. Scan QRIS toko, bayar sesuai total, lalu unggah foto bukti transfer.'
+                    : 'Bukti pembayaran sudah terkirim dan sedang menunggu verifikasi admin. Kamu masih bisa mengganti bukti jika salah unggah.'}
+                </p>
+                <div className="sf-order-proof-row">
+                  <label className="sf-proof-upload">
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onProofFile} />
+                    <span>{proofFileName ? 'Ganti foto bukti' : 'Pilih foto bukti transfer'}</span>
+                  </label>
+                  {proofFileName && <small className="sf-proof-filename">{proofFileName}</small>}
+                </div>
+                {proofNotice && <p className="sf-form-notice" role="status">{proofNotice}</p>}
+                <button
+                  className="sf-button sf-button-small"
+                  type="button"
+                  onClick={() => submitProof(detailOrder)}
+                  disabled={proofBusy || !proofDataUrl}
+                >
+                  {proofBusy ? 'Mengirim...' : detailOrder.status === 'Menunggu Pembayaran' ? 'Kirim bukti pembayaran' : 'Kirim ulang bukti'}
+                </button>
+              </div>
+            )}
+
             {(detailOrder.address || detailOrder.courier) && (
               <div className="sf-order-modal-section">
                 <h3>Pengiriman</h3>
@@ -369,14 +456,9 @@ export default function MyOrders() {
               <button className="sf-button sf-button-small sf-button-outline" type="button" onClick={() => setDetailOrder(null)}>
                 Tutup
               </button>
-              {['Diproses', 'Menunggu Pembayaran'].includes(detailOrder.status) && (
+              {CANCELABLE_STATUSES.includes(detailOrder.status) && (
                 <button className="sf-button sf-button-small sf-button-danger" type="button" onClick={() => cancelOrder(detailOrder)} disabled={cancellingId === detailOrder.id}>
                   {cancellingId === detailOrder.id ? 'Membatalkan...' : 'Batalkan pesanan'}
-                </button>
-              )}
-              {detailOrder.status === 'Menunggu Pembayaran' && (
-                <button className="sf-button sf-button-small" type="button" onClick={() => payAgain(detailOrder)} disabled={payingId === detailOrder.id}>
-                  {payingId === detailOrder.id ? 'Membuka...' : 'Bayar lagi'}
                 </button>
               )}
             </div>

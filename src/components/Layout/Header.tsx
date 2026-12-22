@@ -14,7 +14,7 @@ interface HeaderProps {
 }
 
 // Status pesanan yang dianggap masih butuh perhatian admin.
-const ACTIVE_STATUSES = ['Menunggu Pembayaran', 'Diproses']
+const ACTIVE_STATUSES = ['Menunggu Pembayaran', 'Menunggu Verifikasi Pembayaran', 'Diproses']
 
 export default function Header({ title, subtitle, searchPlaceholder = 'Cari transaksi, produk...', demo = false, onMenuToggle }: HeaderProps) {
   const navigate = useNavigate()

@@ -4523,6 +4523,14 @@
   line-height: 1.6;
 }
 
+.sf-order-proof-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+
 .sf-order-modal-actions {
   display: flex;
   flex-wrap: wrap;

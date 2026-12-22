@@ -7,7 +7,7 @@ import { Icon, PanelHeader, StatusBadge } from '../components/DashboardUI'
 import { downloadPdf } from '../lib/pdf'
 
 const filters = ['Semua', 'Menunggu', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan']
-const statusOptions = ['Menunggu Pembayaran', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan']
+const statusOptions = ['Menunggu Pembayaran', 'Menunggu Verifikasi Pembayaran', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan']
 
 export default function Orders() {
   const [orders, setOrders] = useState<OrderView[]>([])
